@@ -210,6 +210,16 @@ final class Daemon {
             reply.turns = s.turns
             reply.status = s.status
 
+        case "hook":
+            // An agent event that came another way than the hook server: from a sandbox, where the agent
+            // cannot reach it (`tly sbx-bridge`). Same local socket, same user. Never from the web.
+            guard let id = msg.id, let s = sessions[id] else { reply.error = "no such session"; break }
+            let allowed: Set<String> = ["UserPromptSubmit", "Stop", "Notification", "PermissionRequest", "SessionStart"]
+            guard let event = msg.detail, allowed.contains(event) else { reply.error = "unknown event"; break }
+            let payload = msg.text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any]
+            s.hookEvent(event, payload: payload ?? [:])
+            reply.status = s.status
+
         case "kill":
             guard let id = msg.id, let s = sessions[id] else { reply.error = "no such session"; break }
             s.terminate()
