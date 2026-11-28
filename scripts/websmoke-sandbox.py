@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Docker sandbox sessions through `tly web`, against a throwaway state dir and the fake sbx.
+On a Mac the app owns state.json: the bridge never writes it, the daemon keeps each session's sandbox.
+Usage: scripts/websmoke-sandbox.py <path to tly>"""
+import base64, hashlib, json, os, shutil, socket, struct, subprocess, sys, tempfile, time, uuid
+
+tly = os.path.abspath(sys.argv[1])
+state = tempfile.mkdtemp()
+folder = os.path.realpath(tempfile.mkdtemp())
+env = dict(os.environ, TERMINALY_STATE_DIR=state)
+env.pop("TERMINALY_SESSION_ID", None)
+# Never the real Claude Code config.
+claude = tempfile.mkdtemp()
+env["CLAUDE_CONFIG_DIR"] = claude
+# sbx is not installed here: sandboxes are files in FAKE_SBX_DIR. The daemon (started by `tly web`)
+# inherits both, so the sessions' shells run the fake too.
+env["TERMINALY_SBX"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake-sbx")
+sbx_dir = f"{state}/sbx"
+env["FAKE_SBX_DIR"] = sbx_dir
+os.makedirs(sbx_dir)
+s0 = socket.socket(); s0.bind(("127.0.0.1", 0)); port = s0.getsockname()[1]; s0.close()
+token = "smoke-token"
+project, saved, orphan = (str(uuid.uuid4()).upper() for _ in range(3))
+json.dump({"enabled": True, "port": port, "token": token}, open(f"{state}/web.json", "w"))
+json.dump({"projects": [{"id": project, "name": "Tmp", "path": folder}],
+           "sessions": [
+               {"id": saved, "projectID": project, "title": "Saved", "command": "sbx run savedbox", "sandbox": "savedbox"},
+               {"id": orphan, "projectID": project, "title": "Orphan", "command": "sbx run gonebox", "sandbox": "gonebox"},
+           ]}, open(f"{state}/state.json", "w"))
+open(f"{sbx_dir}/savedbox", "w").write(f"claude stopped {folder}\n")
+before = open(f"{state}/state.json").read()
+web = subprocess.Popen([tly, "web"], env=env, stderr=open(f"{state}/web.err", "w"))
+fails = 0
+
+def check(name, ok):
+    global fails
+    print(("ok   " if ok else "FAIL ") + name)
+    fails += 0 if ok else 1
+
+class WS:
+    def __init__(self):
+        self.c = socket.create_connection(("127.0.0.1", port), timeout=8)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.c.sendall(f"GET /ws HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
+        head = b""
+        while b"\r\n\r\n" not in head: head += self.c.recv(1)
+        self.status = head.split(b"\r\n")[0].decode()
+    def send(self, payload, opcode=1):
+        if isinstance(payload, str): payload = payload.encode()
+        mask = os.urandom(4); n = len(payload)
+        head = bytes([0x80 | opcode]) + (bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 else bytes([0x80 | 127]) + struct.pack(">Q", n))
+        self.c.sendall(head + mask + bytes(b ^ mask[i & 3] for i, b in enumerate(payload)))
+    def exact(self, n):
+        out = b""
+        while len(out) < n:
+            chunk = self.c.recv(n - len(out))
+            if not chunk: raise EOFError
+            out += chunk
+        return out
+    def recv(self):
+        b0, b1 = self.exact(2); n = b1 & 0x7f
+        if n == 126: n = struct.unpack(">H", self.exact(2))[0]
+        elif n == 127: n = struct.unpack(">Q", self.exact(8))[0]
+        return b0 & 0x0f, self.exact(n)
+    def frame(self, kind, payload):
+        self.send(struct.pack(">IB", len(payload) + 1, kind) + payload, opcode=2)
+
+def fake():
+    return {b["name"]: b for b in json.loads(subprocess.run([env["TERMINALY_SBX"], "ls"], env=env, capture_output=True, text=True).stdout)}
+
+try:
+    for _ in range(50):
+        try: socket.create_connection(("127.0.0.1", port), timeout=1).close(); break
+        except OSError: time.sleep(0.1)
+    ws = WS()
+    check("handshake", ws.status.startswith("HTTP/1.1 101"))
+    ws.send(json.dumps({"type": "auth", "token": token}))
+    op, payload = ws.recv(); ready = json.loads(payload)
+    cat = ready.get("catalog", {})
+    check("the catalog offers sandboxes and names each session's",
+          cat.get("sbx") is True and {x["id"]: x["sandbox"] for x in cat["sessions"]} == {saved: "savedbox", orphan: "gonebox"})
+
+    def text(kind, tries=200):
+        for _ in range(tries):
+            op, payload = ws.recv()
+            if op == 1 and json.loads(payload).get("type") == kind: return json.loads(payload)
+        return {}
+    req = [100]
+    def daemon_list():
+        req[0] += 1
+        ws.frame(1, json.dumps({"type": "list", "reqID": req[0]}).encode())
+        for _ in range(200):
+            op, payload = ws.recv()
+            if op == 2 and payload[4] == 1:
+                msg = json.loads(payload[5:])
+                if msg.get("reqID") == req[0]: return {s["id"]: s for s in msg.get("sessions", [])}
+        return {}
+    def wait_running(name):
+        for _ in range(50):
+            if fake().get(name, {}).get("status") == "running": return True
+            time.sleep(0.1)
+        return False
+
+    ws.send(json.dumps({"type": "new", "projectID": project, "sandbox": "claude", "cols": 100, "rows": 30})); box = text("started")
+    sid = box.get("id")
+    info = daemon_list().get(sid, {})
+    name = info.get("sandbox") or ""
+    check("new in a sandbox starts a session whose daemon info carries its sandbox",
+          not box.get("error") and name.endswith(sid[:8].lower()) and info.get("cwd") == folder
+          and "run --name " + name in info.get("command", ""))
+    check("the sandbox is created in the project's folder", wait_running(name) and fake()[name]["workspaces"] == [folder])
+    ws.send(json.dumps({"type": "new", "projectID": project, "sandbox": "rm -rf"}))
+    check("only known agents go into a sandbox", bool(text("started").get("error")) and len(fake()) == 2)
+
+    open(f"{sbx_dir}/byhand", "w").write(f"codex stopped {folder}\n")
+    open(f"{sbx_dir}/stranger", "w").write("claude running /somewhere/else\n")
+    ws.send(json.dumps({"type": "sandboxes", "projectID": project})); boxes = text("sandboxes")
+    check("the project's sandboxes are listed with their session (saved, or only in the daemon), not a stranger's",
+          sorted((b["name"], b["status"], b["sessionID"]) for b in boxes.get("list", [])) ==
+          sorted([(name, "running", sid), ("byhand", "stopped", ""), ("savedbox", "stopped", saved)]))
+    ws.send(json.dumps({"type": "sandboxRemove", "projectID": project, "name": "stranger"}))
+    check("a sandbox outside the project is refused", bool(text("sandboxes").get("error")) and "stranger" in fake())
+    ws.send(json.dumps({"type": "sandboxes", "projectID": str(uuid.uuid4())}))
+    check("an unknown project is refused", bool(text("sandboxes").get("error")))
+
+    ws.send(json.dumps({"type": "sandboxStop", "projectID": project, "name": name})); boxes = text("sandboxes")
+    check("stop a sandbox", {b["name"]: b["status"] for b in boxes.get("list", [])}.get(name) == "stopped")
+
+    ws.send(json.dumps({"type": "sandboxOpen", "projectID": project, "name": "byhand"})); opened = text("started")
+    info = daemon_list().get(opened.get("id"), {})
+    check("opening a sandbox made by hand makes a session that goes back into it",
+          not opened.get("error") and info.get("sandbox") == "byhand" and wait_running("byhand") and len(fake()) == 4
+          and "--name" not in info.get("command", ""))
+    ws.send(json.dumps({"type": "sandboxOpen", "projectID": project, "name": "savedbox"}))
+    check("a sandbox that has a session is not opened twice", bool(text("started").get("error")))
+
+    ws.send(json.dumps({"type": "start", "id": saved, "resume": True})); again = text("started")
+    info = daemon_list().get(saved, {})
+    check("starting a saved session reopens its sandbox, no new one",
+          not again.get("error") and info.get("sandbox") == "savedbox" and wait_running("savedbox") and len(fake()) == 4)
+
+    ws.send(json.dumps({"type": "sandboxRemove", "projectID": project, "name": "byhand"})); boxes = text("sandboxes")
+    check("remove a sandbox", "byhand" not in [b["name"] for b in boxes.get("list", [])] and "byhand" not in fake())
+
+    ws.send(json.dumps({"type": "start", "id": orphan, "resume": False})); gone = text("started")
+    check("a session whose sandbox is gone does not start",
+          gone.get("id") == orphan and "no longer exists" in (gone.get("error") or "") and orphan not in daemon_list())
+    check("the bridge never writes state.json", open(f"{state}/state.json").read() == before)
+    ws.send(struct.pack(">H", 1000), opcode=8)
+except Exception as e:
+    check(f"no exception ({type(e).__name__}: {e})", False)
+finally:
+    web.terminate(); web.wait(timeout=5)
+    subprocess.run([tly, "shutdown"], env=env, capture_output=True)
+    if fails:
+        print(open(f"{state}/web.err").read()[-2000:])
+    shutil.rmtree(state, ignore_errors=True)
+    shutil.rmtree(folder, ignore_errors=True)
+    shutil.rmtree(claude, ignore_errors=True)
+print("WEB SANDBOX SMOKE PASS" if not fails else f"WEB SANDBOX SMOKE FAIL ({fails})")
+sys.exit(fails)
