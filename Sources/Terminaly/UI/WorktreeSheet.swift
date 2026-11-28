@@ -8,6 +8,8 @@ struct WorktreeSheet: View {
     let project: Project
     @State private var branch = ""
     @State private var presetID: UUID?
+    /// "claude" / "codex": the agent starts in a new sandbox on the worktree instead of a preset.
+    @State private var sandboxAgent: String?
     @State private var error: String?
     @State private var working = false
 
@@ -41,8 +43,13 @@ struct WorktreeSheet: View {
                 }
             }
 
-            Picker("Preset", selection: $presetID) {
-                ForEach(store.presets) { p in Text(p.label).tag(Optional(p.id)) }
+            Picker("Preset", selection: choice) {
+                ForEach(store.presets) { p in Text(p.label).tag(p.id.uuidString) }
+                if store.sandboxesAvailable {
+                    Divider()
+                    Text("Claude in a Sandbox").tag("sandbox:claude")
+                    Text("Codex in a Sandbox").tag("sandbox:codex")
+                }
             }
 
             if let error {
@@ -76,6 +83,19 @@ struct WorktreeSheet: View {
         }
     }
 
+    private var choice: Binding<String> {
+        Binding(
+            get: { sandboxAgent.map { "sandbox:\($0)" } ?? presetID?.uuidString ?? "" },
+            set: { tag in
+                if tag.hasPrefix("sandbox:") {
+                    sandboxAgent = String(tag.dropFirst(8))
+                } else {
+                    sandboxAgent = nil
+                    presetID = UUID(uuidString: tag)
+                }
+            })
+    }
+
     private func create() {
         guard !cleanBranch.isEmpty, !working,
               let preset = store.presets.first(where: { $0.id == presetID }) ?? store.presets.first else { return }
@@ -83,7 +103,7 @@ struct WorktreeSheet: View {
         error = nil
         Task {
             do {
-                try await store.newWorktreeSession(preset: preset, in: project, branch: branch)
+                try await store.newWorktreeSession(preset: preset, in: project, branch: branch, sandboxAgent: sandboxAgent)
                 dismiss()
             } catch {
                 self.error = error.localizedDescription

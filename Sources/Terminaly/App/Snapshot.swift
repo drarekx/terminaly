@@ -103,6 +103,7 @@ enum Snapshot {
             }
             renderMenus(to: url.appendingPathComponent("menus.png"))
             if let topic = env["TERMINALY_SNAPSHOT_HELP"] { renderHelp(topic: topic, to: url.appendingPathComponent("help.png")) }
+            if env["TERMINALY_SNAPSHOT_SANDBOXES"] != nil { renderSandboxes(to: url.appendingPathComponent("sandboxes.png")) }
             if env["TERMINALY_SNAPSHOT_MENUBAR"] != nil { MenuBarItem.renderPreview(to: url.appendingPathComponent("menubar.png")) }
             if env["TERMINALY_SETTINGS_TAB"] != nil {
                 // The app menu's "Settings…" (⌘,) item opens the SwiftUI Settings scene.
@@ -135,6 +136,10 @@ enum Snapshot {
                 ForEach(Array(store.presets.enumerated()), id: \.element.id) { i, p in
                     MenuRow(title: "\(p.label)", icon: p.symbol, subtitle: p.command.isEmpty ? String(localized: "login shell") : p.command,
                             shortcut: i == 0 ? "⌘T" : nil) {}
+                }
+                if store.sandboxesAvailable, let project = store.visibleProjects.first {
+                    MenuDivider()
+                    SandboxPresetRows(project: project)
                 }
             }
             PopoverMenu(width: 260) {
@@ -172,6 +177,34 @@ enum Snapshot {
            let rep = NSBitmapImageRep(data: tiff) {
             try? rep.representation(using: .png, properties: [:])?.write(to: url)
         }
+    }
+
+    /// The "Sandboxes" sheet with made-up sandboxes (sbx is not run): one shown by a saved sandbox
+    /// session if there is one, one on a worktree and one with no session.
+    private static func renderSandboxes(to url: URL) {
+        let store = AppStore.shared
+        guard let project = store.visibleProjects.first else { return }
+        let shown = store.sessions.first { $0.projectID == project.id && $0.sandbox != nil }
+        let worktree = store.sessions.first { $0.projectID == project.id && $0.worktreePath != nil }
+        let wtFolder = worktree?.worktreePath ?? project.path + ".worktrees/feat-login"
+        let rows: [(name: String, agent: String, status: String, folder: String, session: UUID?)] = [
+            (shown?.sandbox ?? "\(Sandbox.sanitize(project.name))-1a2b3c4d", "claude", "running", project.path, shown?.id),
+            ("feat-login-9f8e7d6c", "codex", "stopped", wtFolder, nil),
+            ("\(Sandbox.sanitize(project.name))-0042abcd", "claude", "stopped", project.path, nil),
+        ]
+        // Built the way `sbx ls` is read: Sandbox.Info has no public initializer.
+        let json = rows.map { ["name": $0.name, "agent": $0.agent, "status": $0.status, "workspaces": [$0.folder]] as [String: Any] }
+        let infos = Sandbox.parseList((try? JSONSerialization.data(withJSONObject: json)) ?? Data())
+        let boxes = zip(infos, rows).map { AppStore.ProjectSandbox(info: $0, sessionID: $1.session, folder: $1.folder) }
+        let host = NSHostingView(rootView: SandboxesView(project: project, preview: boxes).environment(store))
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
 
     /// The help window is a scene of its own; here its view is drawn offscreen at a fixed size.

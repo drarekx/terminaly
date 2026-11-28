@@ -127,7 +127,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        MainActor.assumeIsolated { AppStore.shared.terminals.reassertSizes() }
+        MainActor.assumeIsolated {
+            AppStore.shared.terminals.reassertSizes()
+            AppStore.shared.refreshSandboxAvailability()
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

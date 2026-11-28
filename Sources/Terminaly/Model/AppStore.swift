@@ -28,6 +28,13 @@ final class AppStore {
     var worktreeRequestProjectID: UUID?
     /// Session whose "Show Changes" sheet is open.
     var changesSessionID: UUID?
+    /// Project whose "Sandboxes" sheet is open.
+    var sandboxesProjectID: UUID?
+    /// `sbx` is installed: sandbox sessions are offered. Cached (it looks at the filesystem), checked at
+    /// launch and whenever the app becomes active.
+    private(set) var sandboxesAvailable = false
+    /// Sandbox sessions waiting for sbx to say whether their sandbox still exists.
+    @ObservationIgnored private var reopening: Set<UUID> = []
     /// Layout each workspace had before Show Swarm replaced it; runtime only.
     var layoutsBeforeSwarm: [UUID: PaneNode] = [:]
     /// Times a request ran out against a hung host; the self-test reads it instead of an alert.
@@ -48,6 +55,15 @@ final class AppStore {
         terminals.store = self
         resources.client = terminals.client
         refreshGitProjects()
+        refreshSandboxAvailability()
+    }
+
+    func refreshSandboxAvailability(completion: (() -> Void)? = nil) {
+        Task {
+            let available = await Task.detached { Sandbox.available }.value
+            if self.sandboxesAvailable != available { self.sandboxesAvailable = available }
+            completion?()
+        }
     }
 
     func refreshGitProjects() {
@@ -82,14 +98,18 @@ final class AppStore {
         let project = adoptionProject(for: info)
         let preset = presets.first { $0.command == info.command }
         let n = sessions.filter { $0.projectID == project.id && $0.command == info.command }.count + 1
-        let label = preset?.label ?? (info.command.isEmpty ? "Shell" : info.command)
+        // A sandbox session's command ends with its agent (`sbx run --name NAME claude`) or its name (reopen).
+        let agent = info.sandbox == nil ? nil : info.command.split(separator: " ").last.map(String.init).flatMap { Sandbox.agents.contains($0) ? $0 : nil }
+        let label = preset?.label ?? agent.map { $0.prefix(1).uppercased() + $0.dropFirst() }
+            ?? (info.sandbox ?? (info.command.isEmpty ? "Shell" : info.command))
         var s = Session(id: info.id, projectID: project.id,
                         title: info.title ?? (n > 1 ? "\(label) \(n)" : label),
                         command: info.command,
-                        symbol: preset?.symbol ?? "terminal",
+                        symbol: preset?.symbol ?? (info.sandbox != nil ? "shippingbox" : "terminal"),
                         createdAt: info.createdAt)
         s.userTitled = info.title != nil
         s.parentID = info.parent
+        s.sandbox = info.sandbox
         // Not in the project folder: a worktree (its own, or the one of the session that started it).
         if info.cwd != project.path {
             s.worktreePath = info.cwd
@@ -310,21 +330,58 @@ final class AppStore {
     }
 
     private func launch(_ id: UUID, command: String? = nil) -> Bool {
-        guard let s = session(id), let cwd = workingDirectory(for: s) else { return false }
+        guard let s = session(id), let cwd = workingDirectory(for: s), !reopening.contains(id) else { return false }
         terminals.stop(id)
         update(id) { $0.status = .starting; $0.exitCode = nil; $0.permissionPending = false }
+        if s.isSandboxed {
+            reopenSandbox(s, cwd: cwd)
+            return true
+        }
         // Before the agent reads its settings. Short wait: this is the main thread.
         if ClaudeMCP.isClaude(command ?? s.command) { ClaudeMCP.applyDefaults(for: cwd, wait: 0.3) }
         terminals.start(s, cwd: cwd, command: command)
         return true
     }
 
+    /// A sandbox session goes back into its sandbox: never `claude --resume`, never its creation command
+    /// (that would make another sandbox). sbx is asked first, off the main thread, whether the sandbox is
+    /// still there; a session from before sandboxes were tracked learns its name here.
+    private func reopenSandbox(_ s: Session, cwd: String) {
+        let id = s.id, sandbox = s.sandbox, command = s.command, tly = DaemonClient.tlyPath
+        let taken = Set(sessions.filter { $0.id != id }.compactMap(\.sandbox))
+        reopening.insert(id)
+        Task {
+            let result = await Task.detached {
+                Result { () throws -> (name: String?, bridge: String?) in
+                    (try Sandbox.reopenName(sandbox: sandbox, command: command, folder: cwd, taken: taken),
+                     Sandbox.bridgeLoader(tlyPath: tly))
+                }
+            }.value
+            self.reopening.remove(id)
+            // Deleted, or started some other way, while sbx was asked.
+            guard var current = self.session(id), !self.terminals.isRunning(id) else { return }
+            switch result {
+            case .failure(let error):
+                self.terminals.failStart(id, message: error.localizedDescription)
+            case .success(let found):
+                if let name = found.name, current.sandbox == nil {
+                    self.update(id) { $0.sandbox = name }
+                    current.sandbox = name
+                    self.scheduleSave()
+                }
+                // An old session whose sandbox cannot be told apart keeps its own command.
+                let reopen = found.name.map { Sandbox.reopenCommand(name: $0, bridgeTly: found.bridge) }
+                self.terminals.start(current, cwd: cwd, command: reopen ?? current.command)
+            }
+        }
+    }
+
     /// Starting a session brings back its stopped workers, each continuing its own conversation.
     /// A worker with no saved conversation stays stopped: its command alone would not repeat its brief.
     private func resumeWorkers(of id: UUID) {
         for w in workers(of: id) where !terminals.isRunning(w.id) {
-            guard let command = w.resumeCommand else { continue }
-            _ = launch(w.id, command: command)
+            guard w.canContinue else { continue }
+            _ = launch(w.id, command: w.resumeCommand)
         }
     }
 
@@ -608,7 +665,7 @@ extension AppStore {
             var resumed = 0
             if self.terminals.client.isConnected {
                 for id in live {
-                    guard let command = self.session(id)?.resumeCommand, self.launch(id, command: command) else { continue }
+                    guard let s = self.session(id), s.canContinue, self.launch(id, command: s.resumeCommand) else { continue }
                     resumed += 1
                 }
             }
@@ -641,7 +698,7 @@ extension AppStore {
     func confirmRestartHost(completion: ((_ resumed: Int) -> Void)? = nil) {
         let live = sessions.filter { terminals.isRunning($0.id) }
         if !live.isEmpty {
-            let resumable = live.filter { $0.resumeCommand != nil }.count
+            let resumable = live.filter(\.canContinue).count
             let alert = NSAlert()
             alert.messageText = String(localized: "Restart the session host?")
             alert.informativeText = String(localized: "Running sessions that will be stopped: \(live.count). Agents with a saved conversation are resumed afterwards: \(resumable). The rest stay stopped.")
@@ -749,7 +806,7 @@ extension AppStore {
 
     /// Agent sessions with a command to start a fresh conversation (`/clear`, `/new`); not shells.
     func offersClearContext(_ s: Session) -> Bool {
-        AgentClear.command(for: s.command) != nil && terminals.isRunning(s.id)
+        s.sandbox == nil && AgentClear.command(for: s.command) != nil && terminals.isRunning(s.id)
     }
 
     /// Ready for a prompt: typed into a permission dialog, the command would answer it instead.
@@ -1006,10 +1063,14 @@ extension AppStore {
 extension AppStore {
     /// Creates `<repo>.worktrees/<branch>` and starts the preset there.
     @discardableResult
-    func newWorktreeSession(preset: Preset, in project: Project, branch rawBranch: String) async throws -> Session? {
+    func newWorktreeSession(preset: Preset, in project: Project, branch rawBranch: String,
+                            sandboxAgent: String? = nil) async throws -> Session? {
         let branch = Git.sanitizeBranch(rawBranch)
         guard !branch.isEmpty else { throw Git.Failure(message: String(localized: "Enter a branch name.")) }
         let path = try await Git.addWorktree(repo: project.path, branch: branch)
+        if let sandboxAgent {
+            return newSandboxSession(agent: sandboxAgent, in: project, worktreePath: path, branch: branch)
+        }
         return newSession(preset: preset, in: project, worktreePath: path, branch: branch)
     }
 
