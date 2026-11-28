@@ -94,7 +94,15 @@ final class AppStore {
     /// A running host session this store doesn't know (started with `tly new` or from the web) becomes
     /// a session of the project with that folder, named after the matching preset.
     func adopt(_ info: SessionInfo) {
-        guard session(info.id) == nil else { return }
+        if let i = sessions.firstIndex(where: { $0.id == info.id }) {
+            // Started elsewhere (the web, `tly`) into a sandbox the app did not know it had: an older
+            // `sbx run claude` session that found its sandbox.
+            if sessions[i].sandbox == nil, let box = info.sandbox {
+                sessions[i].sandbox = box
+                scheduleSave()
+            }
+            return
+        }
         let project = adoptionProject(for: info)
         let preset = presets.first { $0.command == info.command }
         let n = sessions.filter { $0.projectID == project.id && $0.command == info.command }.count + 1
