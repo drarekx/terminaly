@@ -63,6 +63,14 @@
         { only: "server", p: "The arrow button in the header sends one prompt to several running sessions. Tick them, or name them in the text:" },
         { only: "server", code: "@api @web run the tests and tell me what fails" },
         { only: "server", p: "`@name` matches the start of a session's name or of one of its words. A session with a pending permission is skipped: the Enter would accept it." },
+        { only: "server", h: "Agents in a sandbox" },
+        { only: "server", p: "Where Docker Sandboxes (`sbx`) is installed, the **+** of a project also offers **Claude in a sandbox** and **Codex in a sandbox**: the agent runs in its own small virtual machine, without asking for permissions, and only sees the project folder." },
+        { only: "server", ul: [
+          "The session carries a **sandbox** label. Starting it again goes back into the same sandbox; it does not create another.",
+          "**Sandboxes…** in the project's **…** menu lists the project's sandboxes, to open, stop or delete them.",
+          "Deleting the session keeps the sandbox: open it again from that list.",
+          "The colours do not work inside a sandbox yet: Terminaly's hooks do not reach it.",
+        ] },
         { h: "Sized for another screen" },
         { p: "A session has one size for every screen. If another device resized it, the terminal here scrolls and a bar offers **Fit Here**. Typing also claims the size back." },
       ] },
@@ -89,6 +97,8 @@
         { only: "server", keys: [
           ["tly ls --all", "Also the stopped ones."],
           ["tly start ID", "Start a stopped session, resuming its conversation. `--fresh` starts a new one."],
+          ["tly new --sandbox --agent claude", "Run the agent in a Docker sandbox. `--name`, `--memory` and `--cpus` are optional."],
+          ["tly sandbox ls", "The sandboxes of the projects. Also `tly sandbox stop NAME` and `rm NAME`."],
         ] },
         { h: "Talk to a session" },
         { keys: [
@@ -244,6 +254,14 @@
         { only: "server", p: "El botón de la flecha en la cabecera envía un prompt a varias sesiones en marcha. Márcalas, o nómbralas en el texto:" },
         { only: "server", code: "@api @web ejecutad los tests y decidme qué falla" },
         { only: "server", p: "`@nombre` casa con el principio del nombre de una sesión o de una de sus palabras. La que tiene un permiso pendiente se salta: el Enter lo aceptaría." },
+        { only: "server", h: "Agentes en un sandbox" },
+        { only: "server", p: "Donde está instalado Docker Sandboxes (`sbx`), el **+** de un proyecto ofrece también **Claude en un sandbox** y **Codex en un sandbox**: el agente corre en su propia máquina virtual pequeña, sin pedir permisos, y solo ve la carpeta del proyecto." },
+        { only: "server", ul: [
+          "La sesión lleva la etiqueta **sandbox**. Arrancarla otra vez vuelve a entrar en el mismo sandbox; no crea otro.",
+          "**Sandboxes…** en el menú **…** del proyecto lista los sandboxes del proyecto, para abrirlos, detenerlos o eliminarlos.",
+          "Eliminar la sesión conserva el sandbox: ábrelo otra vez desde esa lista.",
+          "Los colores aún no funcionan dentro de un sandbox: los hooks de Terminaly no llegan a él.",
+        ] },
         { h: "Ajustado a otra pantalla" },
         { p: "Una sesión tiene un solo tamaño para todas las pantallas. Si otro dispositivo la redimensionó, aquí el terminal hace scroll y una barra ofrece **Ajustar aquí**. Escribir también reclama el tamaño." },
       ] },
@@ -270,6 +288,8 @@
         { only: "server", keys: [
           ["tly ls --all", "También las detenidas."],
           ["tly start ID", "Arranca una sesión detenida, reanudando su conversación. `--fresh` empieza una nueva."],
+          ["tly new --sandbox --agent claude", "Ejecuta el agente en un sandbox de Docker. `--name`, `--memory` y `--cpus` son opcionales."],
+          ["tly sandbox ls", "Los sandboxes de los proyectos. También `tly sandbox stop NOMBRE` y `rm NOMBRE`."],
         ] },
         { h: "Hablar con una sesión" },
         { keys: [
