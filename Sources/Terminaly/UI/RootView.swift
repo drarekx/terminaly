@@ -58,6 +58,14 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: Binding(
+            get: { store.sandboxesProjectID != nil },
+            set: { if !$0 { store.sandboxesProjectID = nil } }
+        )) {
+            if let p = store.project(store.sandboxesProjectID) {
+                SandboxesView(project: p).environment(store)
+            }
+        }
+        .sheet(isPresented: Binding(
             get: { BroadcastState.shared.isPresented },
             set: { BroadcastState.shared.isPresented = $0 }
         )) {
@@ -109,6 +117,10 @@ struct RootView: View {
                                 shortcut: i == 0 ? "⌘T" : nil) {
                             store.newSession(preset: preset)
                         }
+                    }
+                    if store.sandboxesAvailable, let project = store.currentProject {
+                        MenuDivider()
+                        SandboxPresetRows(project: project)
                     }
                 }
                 .buttonStyle(IconButtonStyle(size: 28))

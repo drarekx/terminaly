@@ -83,6 +83,9 @@ struct PaneView: View {
                         .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.06)))
                         .lineLimit(1)
                 }
+                if let sandbox = s.sandbox {
+                    SandboxBadge(name: sandbox)
+                }
                 if s.status == .working, let activity = s.activity {
                     Text(verbatim: activity)
                         .font(Theme.Font.caption)
@@ -317,7 +320,9 @@ private struct DeadSessionView: View {
                 .foregroundStyle(Theme.tertiaryText)
             Text(session.title).font(Theme.Font.title).foregroundStyle(Theme.text)
             Group {
-                if session.command.isEmpty {
+                if let sandbox = session.sandbox {
+                    Text("Start goes back into the sandbox \(sandbox).")
+                } else if session.command.isEmpty {
                     Text("Shell session is not running.")
                 } else {
                     Text("\(session.command) is not running.")

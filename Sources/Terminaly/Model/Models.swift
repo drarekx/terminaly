@@ -94,6 +94,8 @@ struct Session: Identifiable, Codable, Hashable {
     var parentID: UUID?
     /// Its workers are hidden in the sidebar.
     var workersCollapsed: Bool?
+    /// The Docker sandbox (`sbx`) this session shows. Starting the session again reopens it.
+    var sandbox: String?
     /// Runtime-only state, not persisted.
     var status: SessionStatus = .starting
     var unread = false
@@ -107,11 +109,23 @@ struct Session: Identifiable, Codable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case id, projectID, title, command, symbol, createdAt, archived, pinned, userTitled, agentSessionID,
-             worktreePath, branch, parentID, workersCollapsed
+             worktreePath, branch, parentID, workersCollapsed, sandbox
     }
 
     /// Command that continues the agent's last conversation, when the agent supports it.
     var resumeCommand: String? { AgentResume.command(for: command, agentSessionID: agentSessionID) }
+
+    /// Started again, it goes back into its sandbox, which may still be named after the folder only
+    /// (`sbx run claude`, from before sandboxes were tracked). Text only: no filesystem access.
+    var isSandboxed: Bool {
+        if sandbox != nil { return true }
+        let words = command.split(separator: " ")
+        return words.count == 3 && URL(fileURLWithPath: String(words[0])).lastPathComponent == "sbx"
+            && words[1] == "run" && Sandbox.agents.contains(String(words[2]))
+    }
+
+    /// Starting it again continues where it was: its saved conversation, or its sandbox.
+    var canContinue: Bool { isSandboxed || resumeCommand != nil }
 }
 
 /// Recursive split layout. A leaf shows one session (or nothing).

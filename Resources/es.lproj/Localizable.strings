@@ -340,3 +340,37 @@
 "Help (⌘?)" = "Ayuda (⌘?)";
 "Help" = "Ayuda";
 "No results" = "Sin resultados";
+
+/* Docker sandboxes */
+"Asking sbx…" = "Consultando a sbx…";
+"Claude in a Sandbox" = "Claude en un sandbox";
+"Codex in a Sandbox" = "Codex en un sandbox";
+"Delete the sandbox “%@”?" = "¿Eliminar el sandbox «%@»?";
+"Delete…" = "Eliminar…";
+"Each sandbox is a virtual machine whose workspace is the folder. It stays when its session stops." = "Cada sandbox es una máquina virtual que trabaja sobre la carpeta. Sigue ahí cuando su sesión se detiene.";
+"Install Bridge" = "Instalar puente";
+"Its virtual machine and everything installed in it are deleted. The project folder is not touched." = "Se eliminan su máquina virtual y todo lo instalado en ella. La carpeta del proyecto no se toca.";
+"Its virtual machine and everything installed in it are deleted. The project folder is not touched. The session “%@” is stopped and can no longer be started." = "Se eliminan su máquina virtual y todo lo instalado en ella. La carpeta del proyecto no se toca. La sesión «%@» se detiene y ya no se podrá iniciar.";
+"New Claude in a Sandbox" = "Nuevo Claude en un sandbox";
+"New Codex in a Sandbox" = "Nuevo Codex en un sandbox";
+"No sandboxes" = "No hay sandboxes";
+"Open" = "Abrir";
+"Opens it in a new session" = "Lo abre en una sesión nueva";
+"Remove Bridge" = "Quitar puente";
+"Runs in the Docker sandbox %@" = "Se ejecuta en el sandbox de Docker %@";
+"Sandbox %@" = "Sandbox %@";
+"Sandbox sessions report Working / Needs input / finished through it, an MCP server registered in Docker Sandboxes (sbx mcp). Restart running sandbox sessions after installing." = "Las sesiones en sandbox informan por él de Trabajando / Pide respuesta / terminado; es un servidor MCP registrado en Docker Sandboxes (sbx mcp). Reinicia las sesiones en sandbox abiertas después de instalarlo.";
+"Sandboxes" = "Sandboxes";
+"Sandboxes of “%@”" = "Sandboxes de «%@»";
+"Sandboxes…" = "Sandboxes…";
+"Shows its session, started if it is stopped" = "Muestra su sesión y la inicia si está parada";
+"Start goes back into the sandbox %@." = "Iniciar vuelve a entrar en el sandbox %@.";
+"Start one from the project's + menu: Claude or Codex in a Sandbox." = "Crea uno desde el menú + del proyecto: Claude o Codex en un sandbox.";
+"Status bridge" = "Puente de estado";
+"Registered" = "Registrado";
+"Not registered" = "Sin registrar";
+"Stopped" = "Parado";
+"Unknown" = "Desconocido";
+"no session" = "sin sesión";
+"sandbox" = "sandbox";
+"session “%@”" = "sesión «%@»";

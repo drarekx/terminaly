@@ -283,6 +283,10 @@ private struct ProjectHeader: View {
                         store.newSession(preset: preset, in: project)
                     }
                 }
+                if store.sandboxesAvailable {
+                    MenuDivider()
+                    SandboxPresetRows(project: project)
+                }
                 if store.gitProjects.contains(project.id) {
                     MenuDivider()
                     MenuRow(title: "New Session in Worktree…", icon: "arrow.triangle.branch") {
@@ -321,6 +325,9 @@ private struct ProjectHeader: View {
             }
             Button("Reveal in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.path)])
+            }
+            if store.sandboxesAvailable {
+                Button("Sandboxes…") { store.sandboxesProjectID = project.id }
             }
             Divider()
             Button("Remove Project", role: .destructive) { store.confirmRemoveProject(project) }
@@ -418,7 +425,7 @@ private struct SessionMenu: View {
             if store.canShowChanges(session) {
                 MenuRow(title: "Show Changes…", icon: "plusminus") { store.changesSessionID = session.id }
             }
-            if ClaudeMCP.isClaude(session.command) {
+            if ClaudeMCP.isClaude(session.command) && session.sandbox == nil {
                 MCPMenuSection(session: session)
             }
             if !store.workers(of: session.id).isEmpty {
@@ -604,6 +611,9 @@ private struct ProjectMenu: View {
         MenuRow(title: "Reveal in Finder", icon: "folder") {
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.path)])
         }
+        if store.sandboxesAvailable {
+            MenuRow(title: "Sandboxes…", icon: "shippingbox") { store.sandboxesProjectID = project.id }
+        }
         MenuRow(title: "Remove Project", icon: "minus.circle", destructive: true) { store.confirmRemoveProject(project) }
     }
 }
@@ -629,10 +639,15 @@ struct SessionRow: View {
                         .foregroundStyle(session.status.dot)
                 }
             VStack(alignment: .leading, spacing: 2) {
-                Text(session.title)
-                    .font(.system(size: 13, weight: session.unread || session.status == .needsInput ? .semibold : .medium))
-                    .foregroundStyle(Theme.text.opacity(dimmed ? 0.7 : 1))
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(session.title)
+                        .font(.system(size: 13, weight: session.unread || session.status == .needsInput ? .semibold : .medium))
+                        .foregroundStyle(Theme.text.opacity(dimmed ? 0.7 : 1))
+                        .lineLimit(1)
+                    if let sandbox = session.sandbox {
+                        SandboxBadge(name: sandbox, compact: true)
+                    }
+                }
                 if let branch = session.branch {
                     Label(branch, systemImage: "arrow.triangle.branch")
                         .labelStyle(BranchLabelStyle())
@@ -772,5 +787,40 @@ private struct PulsingDot: NSViewRepresentable {
         } else if !pulsing && running {
             layer.removeAnimation(forKey: "pulse")
         }
+    }
+}
+
+/// "+" rows that start an agent in a new Docker sandbox; only shown when sbx is installed.
+struct SandboxPresetRows: View {
+    @Environment(AppStore.self) private var store
+    let project: Project
+
+    var body: some View {
+        MenuRow(title: "Claude in a Sandbox", icon: "shippingbox", subtitle: "sbx run claude") {
+            store.newSandboxSession(agent: "claude", in: project)
+        }
+        MenuRow(title: "Codex in a Sandbox", icon: "shippingbox", subtitle: "sbx run codex") {
+            store.newSandboxSession(agent: "codex", in: project)
+        }
+    }
+}
+
+/// Marks a session whose agent runs in a Docker sandbox. Compact in sidebar rows: no taller than the title.
+struct SandboxBadge: View {
+    let name: String
+    var compact = false
+
+    var body: some View {
+        Label("sandbox", systemImage: "shippingbox")
+            .labelStyle(BranchLabelStyle())
+            .font(Theme.Font.caption)
+            .foregroundStyle(Theme.secondaryText)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, compact ? 4 : 6)
+            .padding(.vertical, compact ? 0 : 2)
+            .background(RoundedRectangle(cornerRadius: compact ? 4 : 5).fill(Color.white.opacity(0.06)))
+            .help("Runs in the Docker sandbox \(name)")
+            .accessibilityLabel("Sandbox \(name)")
     }
 }

@@ -115,6 +115,14 @@ enum HelpContent {
                 "**Show Changes…** lists the files the agent changed and has not committed, and the commits of its branch.",
                 "**Remove Worktree…** deletes the folder and keeps the branch. It refuses if there are uncommitted changes.",
             ]),
+            .heading("Agents in a sandbox"),
+            .text("Where Docker Sandboxes (`sbx`) is installed, the **+** of a project also offers **Claude in a Sandbox** and **Codex in a Sandbox**: the agent runs in its own small virtual machine and only sees the session's folder (its worktree, in a worktree session)."),
+            .bullets([
+                "The session carries a **sandbox** label. Starting it again goes back into the same sandbox; it does not create another.",
+                "**Sandboxes…** in the project's **…** menu lists the project's sandboxes, to open, stop or delete them.",
+                "Deleting the session keeps the sandbox: open it again from that list.",
+                "For the status colours and notifications, install the status bridge once in **Settings → Agents → Sandboxes**. Sandbox sessions started afterwards report their status.",
+            ]),
         ]),
 
         HelpTopic(id: "panes", title: "Panes and workspaces", icon: "rectangle.split.2x1", blocks: [
@@ -179,6 +187,8 @@ enum HelpContent {
                 ["  --title NAME", "The name shown in Terminaly."],
                 ["  --prompt TEXT", "First prompt for the agent."],
                 ["  --worktree BRANCH", "Run it in a git worktree on that branch."],
+                ["tly new --sandbox --agent claude", "Run the agent in a Docker sandbox. `--name`, `--memory` and `--cpus` are optional."],
+                ["tly sandbox ls", "The sandboxes of the projects. Also `tly sandbox stop NAME` and `rm NAME`."],
             ]),
             .heading("Talk to a session"),
             .keys([
@@ -357,6 +367,14 @@ enum HelpContent {
                 "**Ver cambios…** lista los archivos que el agente ha cambiado y no ha confirmado, y los commits de su rama.",
                 "**Quitar worktree…** borra la carpeta y conserva la rama. Se niega si hay cambios sin commit.",
             ]),
+            .heading("Agentes en un sandbox"),
+            .text("Donde está instalado Docker Sandboxes (`sbx`), el **+** de un proyecto ofrece también **Claude en un sandbox** y **Codex en un sandbox**: el agente corre en su propia máquina virtual pequeña y solo ve la carpeta de la sesión (su worktree, en una sesión con worktree)."),
+            .bullets([
+                "La sesión lleva la etiqueta **sandbox**. Arrancarla otra vez vuelve a entrar en el mismo sandbox; no crea otro.",
+                "**Sandboxes…** en el menú **…** del proyecto lista los sandboxes del proyecto, para abrirlos, detenerlos o eliminarlos.",
+                "Eliminar la sesión conserva el sandbox: ábrelo otra vez desde esa lista.",
+                "Para los colores de estado y las notificaciones, instala el puente de estado una vez en **Ajustes → Agentes → Sandboxes**. Las sesiones en sandbox que arranquen después informan de su estado.",
+            ]),
         ]),
 
         HelpTopic(id: "panes", title: "Paneles y espacios de trabajo", icon: "rectangle.split.2x1", blocks: [
@@ -421,6 +439,8 @@ enum HelpContent {
                 ["  --title NOMBRE", "El nombre que sale en Terminaly."],
                 ["  --prompt TEXTO", "Primer prompt para el agente."],
                 ["  --worktree RAMA", "La ejecuta en un worktree de git en esa rama."],
+                ["tly new --sandbox --agent claude", "Ejecuta el agente en un sandbox de Docker. `--name`, `--memory` y `--cpus` son opcionales."],
+                ["tly sandbox ls", "Los sandboxes de los proyectos. También `tly sandbox stop NOMBRE` y `rm NOMBRE`."],
             ]),
             .heading("Hablar con una sesión"),
             .keys([

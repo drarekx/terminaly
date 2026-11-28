@@ -171,6 +171,9 @@ private struct IntegrationsSettings: View {
                 Text("How many workers one session may have running at once. A worker cannot start workers of its own.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            if AppStore.shared.sandboxesAvailable {
+                SandboxSettingsSection()
+            }
             Section("Other agents") {
                 Text("Sessions without hooks use output activity: Working while output flows, Ready after 2 s of silence. Notifications are only sent for hook-driven sessions.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -514,5 +517,66 @@ private struct WebSettings: View {
         NSPasteboard.general.setString(value, forType: .string)
         copied = key
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if copied == key { copied = nil } }
+    }
+}
+
+/// Docker sandboxes: the status bridge (`tly sbx-bridge`, an MCP server registered in sbx) is how a sandboxed
+/// agent reports Working / Needs input / finished: the hooks inside the microVM cannot reach the Mac.
+private struct SandboxSettingsSection: View {
+    /// nil while sbx is asked.
+    @State private var registered: Bool?
+    @State private var error: String?
+    @State private var working = false
+
+    var body: some View {
+        Section("Sandboxes") {
+            LabeledContent("Status bridge") {
+                switch registered {
+                case .some(true): Text("Registered").foregroundStyle(.green)
+                case .some(false): Text("Not registered").foregroundStyle(.secondary)
+                case .none: ProgressView().controlSize(.small)
+                }
+            }
+            Text("Sandbox sessions report Working / Needs input / finished through it, an MCP server registered in Docker Sandboxes (sbx mcp). Restart running sandbox sessions after installing.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                if registered == false {
+                    Button("Install Bridge") { run { try Sandbox.addBridge(executable: $0) } }
+                }
+                if registered == true {
+                    Button("Remove Bridge") { run { _ in try Sandbox.removeBridge() } }
+                }
+            }
+            .disabled(working)
+            if let error { Text(error).foregroundStyle(.red).font(.caption) }
+        }
+        .task { run(nil) }
+    }
+
+    /// Runs `op` (if any) and asks sbx again, off the main thread. daemon.json follows what sbx says,
+    /// however the bridge got there: new sandbox sessions load it only when it is set.
+    private func run(_ op: ((String) throws -> Void)?) {
+        working = true
+        let tly = DaemonClient.tlyPath
+        Task {
+            let (found, failure) = await Task.detached { () -> (Bool?, String?) in
+                var failure: String?
+                do { try op?(tly) } catch { failure = error.localizedDescription }
+                do {
+                    let now = try Sandbox.bridgeRegistered()
+                    var config = DaemonConfig.load()
+                    if (config.sandboxBridge == true) != now {
+                        config.sandboxBridge = now ? true : nil
+                        try config.save()
+                    }
+                    return (now, failure)
+                } catch {
+                    return (nil, failure ?? error.localizedDescription)
+                }
+            }.value
+            registered = found ?? false
+            error = failure
+            working = false
+        }
     }
 }

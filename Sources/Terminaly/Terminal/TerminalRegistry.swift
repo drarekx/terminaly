@@ -194,6 +194,8 @@ final class TerminalRegistry {
         var m = Message(type: "create", id: session.id)
         m.command = command ?? session.command
         m.cwd = cwd
+        // The host keeps it and lists it: how `tly sbx-bridge` and the web learn which sandbox the session shows.
+        m.sandbox = session.sandbox
         (m.cols, m.rows) = view.gridSize
         starting.insert(session.id)
         client.request(m, timeout: Self.replyTimeout) { [weak self] reply in
@@ -210,6 +212,12 @@ final class TerminalRegistry {
             self.running.insert(session.id)
             self.attach(session.id)
         }
+    }
+
+    /// A session that could not be started before reaching the host, shown like a refused `create`.
+    func failStart(_ id: UUID, message: String) {
+        makeView(id).feed(text: "\r\n[Terminaly] could not start session: \(message)\r\n")
+        store?.applyStatus(id, status: "exited", detail: nil, notify: false, exitCode: nil)
     }
 
     private func attach(_ id: UUID) {

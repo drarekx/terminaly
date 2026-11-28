@@ -38,6 +38,14 @@ struct CommandPaletteView: View {
                 all.append(Item(id: "n\(p.id)\(preset.id)", title: String(localized: "New \(preset.label)"), subtitle: p.name,
                                 symbol: "plus") { store.newSession(preset: preset, in: p) })
             }
+            if store.sandboxesAvailable {
+                all.append(Item(id: "sbx-claude\(p.id)", title: String(localized: "New Claude in a Sandbox"), subtitle: p.name,
+                                symbol: "shippingbox") { store.newSandboxSession(agent: "claude", in: p) })
+                all.append(Item(id: "sbx-codex\(p.id)", title: String(localized: "New Codex in a Sandbox"), subtitle: p.name,
+                                symbol: "shippingbox") { store.newSandboxSession(agent: "codex", in: p) })
+                all.append(Item(id: "sbx-list\(p.id)", title: String(localized: "Sandboxes…"), subtitle: p.name,
+                                symbol: "shippingbox") { store.sandboxesProjectID = p.id })
+            }
         }
         if store.canRestoreLayoutBeforeSwarm {
             all.append(Item(id: "swarm-back", title: String(localized: "Back to Layout"), subtitle: String(localized: "Pane"),

@@ -10,6 +10,12 @@ import TerminalyKit
 enum SelfTest {
     static func run() {
         let store = AppStore.shared
+        // Before the test host is spawned: it, and the shells of its sessions, run the fake sbx too.
+        if getenv("TERMINALY_SBX") == nil, let fake = fakeSbx() {
+            setenv("TERMINALY_SBX", fake, 1)
+            let dir = TerminalyPaths.stateDir.appendingPathComponent("fake-sbx").path
+            setenv("FAKE_SBX_DIR", dir, 1)
+        }
         store.connectToHost {
             Task { await steps(store) }
         }
@@ -332,6 +338,10 @@ enum SelfTest {
         print("9b workers follow: stopped=\(stopped) started=\(started) archived=\(archived) unarchived=\(unarchived) deleted=\(deleted) survivor=\(survivor)")
         guard stopped && started && archived && unarchived && deleted && survivor else { return finish(false, "workers follow") }
 
+        // 9c. Sandbox session (fake sbx): the host keeps its sandbox; started again it reopens that sandbox
+        // instead of making another; once the sandbox is gone it refuses to start; adopting keeps the name.
+        if !(await sandboxChecks(store, project: project)) { return finish(false, "sandbox") }
+
         // 10. Reconnecting with several sessions whose replay buffers are full: the app attaches them all at
         // once and the replies (2 MB each) pile up past the host's backlog limit before it reads them.
         // Replays must not get the app dropped, or every session shows as exited.
@@ -397,6 +407,58 @@ enum SelfTest {
         }
 
         finish(true, "")
+    }
+
+    private static func sandboxChecks(_ store: AppStore, project: Project) async -> Bool {
+        await withCheckedContinuation { cont in store.refreshSandboxAvailability { cont.resume() } }
+        guard store.sandboxesAvailable, let sbxDir = ProcessInfo.processInfo.environment["FAKE_SBX_DIR"] else {
+            print("9c sandbox: sbx not available (fake sbx not found)")
+            return false
+        }
+        guard let s = store.newSandboxSession(agent: "claude", in: project), let name = s.sandbox else { return false }
+        let made = await waitUntil(5) {
+            FileManager.default.fileExists(atPath: sbxDir + "/" + name) && store.terminals.isRunning(s.id)
+        }
+        let hostInfo = await liveSessions(store).first { $0.id == s.id }
+        let kept = hostInfo?.sandbox == name && s.title == "Claude"
+        let listed = (try? await Task.detached { [query = store.sandboxQuery(for: project)] in
+            try AppStore.projectSandboxes(query)
+        }.value)?.map { "\($0.info.name) \($0.sessionID == s.id)" } == ["\(name) true"]
+        store.stop(s.id)
+        store.restart(s.id)
+        let back = await waitUntil(5) { store.terminals.isRunning(s.id) }
+        let reopenInfo = await liveSessions(store).first { $0.id == s.id }
+        let reopened = back && reopenInfo?.command == Sandbox.reopenCommand(name: name) && reopenInfo?.sandbox == name
+        let one = ((try? Sandbox.list()) ?? []).map(\.name) == [name]
+        // Gone: the session must not start (sbx run NAME would fail, or make a new one).
+        store.stop(s.id)
+        try? Sandbox.remove(name)
+        store.restart(s.id)
+        let refused = await waitUntil(5) {
+            store.session(s.id)?.status == .exited
+                && (store.terminals.view(for: s.id)?.screenText().contains("no longer exists") ?? false)
+        } && !store.terminals.isRunning(s.id) && ((try? Sandbox.list())?.isEmpty ?? false)
+        store.deleteSession(s.id)
+        // A session someone else started in a sandbox (`tly new --sandbox`, the web) keeps its name here.
+        let other = SessionInfo(id: UUID(), command: Sandbox.reopenCommand(name: "box-1"), cwd: project.path, pid: 0,
+                                running: true, status: "idle", exitCode: nil, createdAt: Date(), sandbox: "box-1")
+        store.adopt(other)
+        let adopted = store.session(other.id)?.sandbox == "box-1" && store.session(other.id)?.isSandboxed == true
+            && store.offersClearContext(store.session(other.id)!) == false
+        store.deleteSession(other.id)
+        print("9c sandbox: made=\(made) kept=\(kept) listed=\(listed) reopened=\(reopened) one=\(one) refused=\(refused) adopted=\(adopted)")
+        return made && kept && listed && reopened && one && refused && adopted
+    }
+
+    /// `scripts/fake-sbx` of the source tree the test binary was built in (`.build/debug/Terminaly`).
+    private static func fakeSbx() -> String? {
+        var dir = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent()
+        while let d = dir, d.path != "/" {
+            let candidate = d.appendingPathComponent("scripts/fake-sbx").path
+            if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
+            dir = d.deletingLastPathComponent()
+        }
+        return nil
     }
 
     /// Runs the `tly` CLI as a session would (`parent` = the session it runs in).
