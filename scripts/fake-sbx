@@ -51,7 +51,9 @@ case "$cmd" in
         # Like the real one: --command is the executable alone, its arguments go in --args.
         [ -x "$4" ] || { echo "error: server \"$2\": command not found: exec: \"$4\"" >&2; exit 1; }
         echo "$4 $6" > "$dir.mcp-$2" ;;
-      rm) rm -f "$dir.mcp-$2" ;;
+      rm)
+        [ "$2" = --force ] || { echo "error: stdin is not a terminal; pass --force" >&2; exit 1; }
+        rm -f "$dir.mcp-$3" ;;
       ls) for f in "$dir".mcp-*; do [ -f "$f" ] && echo "${f##*.mcp-}  local stdio · ready"; done; true ;;
       load)
         [ -f "$dir.mcp-$2" ] && [ -e "$dir/$4" ] || { echo "no such server or sandbox" >&2; exit 1; }

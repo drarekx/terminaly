@@ -28,6 +28,8 @@ check "an unknown agent is refused" '! "$TLY" new --cwd "$proj" --sandbox --agen
 check "an invalid sandbox name is refused" '! "$TLY" new --cwd "$proj" --sandbox --name "Bad Name" 2>/dev/null && ! "$TLY" new --cwd "$proj" --sandbox --name claude 2>/dev/null'
 check "nothing was created by the refusals" '[ "$("$TERMINALY_SBX" ls)" = "[]" ] && [ "$("$TLY" ls --json | python3 -c "import json,sys; print(len(json.load(sys.stdin)))")" = 0 ]'
 
+# The refusals may have started a host without sbx in its environment; the host is what stops sandboxes.
+"$TLY" shutdown >/dev/null 2>&1; sleep 1
 sb=$("$TLY" new --cwd "$proj" --sandbox --agent codex)
 sleep 1.5
 sbname="my-proj-$(echo "$sb" | cut -c1-8)"
@@ -40,6 +42,8 @@ check "a custom name, memory and cpus" '[ "$(field "$custom" sandbox)" = custom-
 check "sandbox ls shows each one with its session" '"$TLY" sandbox ls | grep -q "^$sbname *running *codex *session $(echo "$sb" | cut -c1-8)$" && "$TLY" sandbox ls | grep -q "^custom-box *running *claude *session $(echo "$custom" | cut -c1-8)$"'
 echo "claude stopped /somewhere/else" > "$FAKE_SBX_DIR/stranger"
 check "sandbox ls shows sandboxes without a session too" '"$TLY" sandbox ls | grep -q "^stranger *stopped *claude *$"'
+"$TLY" kill "$custom" >/dev/null; sleep 1.5
+check "ending the session stops its sandbox: no agent is left running inside" '[ "$(sbx_field custom-box status)" = stopped ] && [ "$(sbx_field "$sbname" status)" = running ]'
 "$TLY" sandbox stop "$sbname"
 check "sandbox stop" '[ "$(sbx_field "$sbname" status)" = stopped ]'
 check "stop and rm need a sandbox sbx knows" '! "$TLY" sandbox stop nothing 2>/dev/null && ! "$TLY" sandbox rm nothing 2>/dev/null && ! "$TLY" sandbox rm 2>/dev/null'
@@ -76,6 +80,11 @@ two=$("$TLY" new --cwd "$other" --sandbox --name second)
 sleep 1
 mcp "" "$(tool agent_notify '{"event":"stop","message":"done in the box","session_id":"conv-box"}')" >/dev/null
 check "stop ends the turn with its answer, found by its conversation" '[ "$(field "$box" status)" = idle ] && [ "$(field "$box" turns)" = $((turns + 1)) ] && [ "$("$TLY" result "$box")" = "done in the box" ] && [ "$(field "$box" permission)" != True ]'
+# Reopening a sandbox starts a new conversation: the only sandbox session of the folder takes it.
+req=$(tool agent_statusline '{"agent":"claude","cwd":"'"$proj"'","session_id":"conv-after-reopen","title":"again"}')
+mcp "" "$req" >/dev/null
+check "a new conversation in the folder is still this session" '[ "$(field "$box" status)" = working ] && [ "$(field "$box" agentSessionID)" = conv-after-reopen ]'
+mcp "" "$(tool agent_notify '{"event":"stop","message":"done again","session_id":"conv-after-reopen"}')" >/dev/null
 mcp "" "$(tool agent_notify '{"event":"stopfailure","cwd":"/workspace"}')" >/dev/null
 check "with two sandbox sessions and nothing to tell them apart, nothing changes" '[ "$(field "$box" status)" = idle ] && [ "$(field "$two" status)" = idle ]'
 mcp nobody "$(tool agent_notify '{"event":"notification","message":"hi"}')" >/dev/null

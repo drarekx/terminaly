@@ -231,7 +231,10 @@ final class Daemon {
             s.onExit = nil
             if s.running {
                 dying[id] = s
-                s.onExit = { [weak self] s in self?.dying[s.id] = nil }
+                s.onExit = { [weak self] s in
+                    self?.dying[s.id] = nil
+                    self?.stopSandbox(of: s)
+                }
             }
             s.terminate()
             broadcast(Message(type: "removed", id: id))
@@ -289,6 +292,23 @@ final class Daemon {
         }
         s.onExit = { [weak self] session in
             self?.log("session \(session.id) exited code=\(session.exitCode.map(String.init) ?? "signal")")
+            self?.stopSandbox(of: session)
+        }
+    }
+
+    /// Ending a sandbox session only cuts `sbx run`: the agent inside keeps running, and going back in
+    /// would start a second one next to it. Stopping the sandbox ends it; reopening starts it again.
+    /// Not while another session still shows the same sandbox.
+    private func stopSandbox(of s: HostedSession) {
+        guard let name = s.sandbox,
+              !sessions.values.contains(where: { $0.id != s.id && $0.running && $0.sandbox == name }) else { return }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            do {
+                try Sandbox.stop(name)
+                self?.queue.async { self?.log("sandbox \(name) stopped") }
+            } catch {
+                self?.queue.async { self?.log("sandbox \(name) not stopped: \(error.localizedDescription)") }
+            }
         }
     }
 

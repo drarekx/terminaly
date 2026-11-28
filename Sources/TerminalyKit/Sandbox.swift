@@ -205,5 +205,5 @@ public enum Sandbox {
     }
     /// Into a sandbox that is running.
     public static func loadBridge(into sandbox: String) throws { try run(["mcp", "load", bridgeName, "--sandbox", sandbox]) }
-    public static func removeBridge() throws { try run(["mcp", "rm", bridgeName]) }
+    public static func removeBridge() throws { try run(["mcp", "rm", "--force", bridgeName]) }
 }

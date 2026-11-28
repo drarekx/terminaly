@@ -103,7 +103,8 @@ enum SandboxBridge {
     /// The session that shows the sandbox the call came from, among the running sessions the host lists
     /// with a sandbox (on the Mac the app owns state.json; the host knows which sandbox each one shows).
     /// By the name sbx was given for this server if any; otherwise by the agent's conversation, by its
-    /// folder among the sessions that have none yet, or because only one runs.
+    /// folder, or because only one runs. Reopening a sandbox starts a new conversation, so the only
+    /// sandbox session of a folder takes an unknown one even if it had another.
     static func session(sandbox: String?, arguments a: [String: Any], sessions: [SessionInfo]) -> UUID? {
         let boxed = sessions.filter { $0.running && $0.sandbox != nil }
         if let sandbox { return boxed.first { $0.sandbox == sandbox }?.id }
@@ -111,10 +112,11 @@ enum SandboxBridge {
            let s = boxed.first(where: { $0.agentSessionID == sid }) { return s.id }
         if let cwd = a["cwd"] as? String, !cwd.isEmpty {
             let wanted = Sandbox.canonical(cwd)
-            let there = boxed.filter { $0.agentSessionID == nil && Sandbox.canonical($0.cwd) == wanted }
+            let there = boxed.filter { Sandbox.canonical($0.cwd) == wanted }
             if there.count == 1 { return there[0].id }
-            // Two new sandboxes in one folder: no way to tell which, so nobody.
-            if there.count > 1 { return nil }
+            // Several in one folder: the one that has no conversation yet, if that settles it; else nobody.
+            let free = there.filter { $0.agentSessionID == nil }
+            if !there.isEmpty { return free.count == 1 ? free[0].id : nil }
         }
         return boxed.count == 1 ? boxed[0].id : nil
     }
