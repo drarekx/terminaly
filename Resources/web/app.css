@@ -287,3 +287,68 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .back { display: grid; }
   .row { min-height: 48px; }
 }
+
+/* Help (help.js builds the dialog). */
+.help-dialog {
+  border: 0; padding: 0; background: none; color: inherit;
+  width: min(860px, calc(100vw - 24px)); max-width: none;
+  height: min(640px, calc(100dvh - 24px)); max-height: none;
+}
+.help-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.help-card {
+  position: relative; display: grid; grid-template-columns: 220px minmax(0, 1fr); height: 100%;
+  background: var(--ground); border: 1px solid var(--hairline); border-radius: 14px; overflow: hidden;
+}
+.help-side {
+  display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 12px;
+  background: var(--sidebar); border-right: 1px solid var(--hairline);
+}
+.help-side input {
+  height: 32px; padding: 0 10px; min-width: 0;
+  background: var(--hover); color: var(--text);
+  border: 1px solid var(--hairline); border-radius: 8px; font: 13px var(--sans);
+}
+.help-nav { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; }
+.help-nav button {
+  min-height: 32px; padding: 6px 8px; border: 0; border-radius: 7px;
+  background: none; color: var(--text); font: 13px var(--sans); text-align: left; cursor: pointer;
+}
+.help-nav button:hover { background: var(--hover); }
+.help-nav button[aria-current="true"] { background: var(--selected); font-weight: 600; }
+.help-main { min-width: 0; min-height: 0; display: flex; }
+.help-close { position: absolute; top: 8px; right: 10px; width: 30px; height: 30px; font-size: 20px; line-height: 1; }
+.help-page { flex: 1; overflow-y: auto; padding: 22px 28px 28px; color: var(--text-2); line-height: 1.55; outline: none; }
+.help-page > * { max-width: 620px; }
+.help-page h2 { margin: 0 36px 12px 0; font-size: 20px; color: var(--text); }
+.help-page h3 { margin: 20px 0 6px; font-size: 13px; color: var(--text); }
+.help-page p { margin: 0 0 10px; }
+.help-page ul { margin: 0 0 10px; padding-left: 18px; }
+.help-page li { margin-bottom: 5px; }
+.help-page strong { color: var(--text); font-weight: 600; }
+.help-page code { font: 12px var(--mono); color: var(--text); }
+.help-keys {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 16px;
+  margin: 0 0 10px; padding: 12px;
+  background: var(--pane); border: 1px solid var(--hairline); border-radius: 8px;
+}
+.help-keys dt { font: 12px var(--mono); color: var(--text); white-space: pre; }
+.help-keys dd { margin: 0; }
+.help-code {
+  display: flex; align-items: flex-start; gap: 8px; margin: 0 0 10px; padding: 10px 8px 10px 12px;
+  background: var(--pane); border: 1px solid var(--hairline); border-radius: 8px;
+}
+.help-code pre { flex: 1; min-width: 0; margin: 0; font: 12px/1.5 var(--mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.help-code button { flex: none; }
+.help-note { padding: 10px 12px; background: var(--hover); border-radius: 8px; }
+@media (max-width: 720px) {
+  .help-card { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .help-side { border-right: 0; border-bottom: 1px solid var(--hairline); padding-right: 48px; }
+  .help-nav { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
+  .help-nav button { flex: none; white-space: nowrap; }
+  .help-page { padding: 16px 16px 24px; }
+  .help-page h2 { margin-right: 0; }
+  /* The commands are long: stack them over their explanation. */
+  .help-keys { grid-template-columns: 1fr; gap: 2px; }
+  .help-keys dt { white-space: pre-wrap; }
+  .help-keys dd { margin-bottom: 8px; }
+}

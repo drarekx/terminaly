@@ -1,0 +1,515 @@
+// Help for the web page. The same file serves the Mac app's page and Terminaly Server: blocks marked
+// `only: "mac"` or `only: "server"` show in one of them. Blocks: h (heading), p, ul, keys (two columns),
+// code (with a copy button) and note; text takes **bold** and `code`. Keep both languages the same shape.
+(() => {
+  "use strict";
+
+  const ui = {
+    en: { title: "Help", search: "Search", none: "No results", close: "Close", copy: "Copy", copied: "Copied", topics: "Topics" },
+    es: { title: "Ayuda", search: "Buscar", none: "Sin resultados", close: "Cerrar", copy: "Copiar", copied: "Copiado", topics: "Temas" },
+  };
+
+  const content = {
+    en: [
+      { id: "start", title: "Getting started", blocks: [
+        { p: "This page shows the agent sessions that Terminaly runs: Claude Code, Codex, opencode or plain shells. Each one keeps running when you close the page; you come back and it is where you left it." },
+        { only: "mac", p: "It is the same set of sessions as the Terminaly app on your Mac. What you do here shows there, and the other way round." },
+        { only: "server", p: "The sessions run on the server, under the `tly` service. You manage everything from this page or with the `tly` command over SSH." },
+        { h: "The list" },
+        { ul: [
+          "**Workspace** selector at the top: one workspace, or all of them.",
+          "**Projects** are folders. Click a project's name to fold it.",
+          "**Sessions** sit under their project. Click one to open its terminal.",
+          "**+** next to a project starts a new session there: pick the agent.",
+        ] },
+        { only: "server", ul: [
+          "**+** in the header adds a project: a folder on the server. The **…** of a project removes it (the folder is not touched).",
+        ] },
+        { only: "mac", p: "Projects and workspaces are added, renamed and removed in the Mac app." },
+        { h: "What the colours mean" },
+        { keys: [
+          ["Blue", "Working. The line under the name says what it is doing: `Edit app.js`, `Bash: npm test`."],
+          ["Green", "Ready: the turn is finished and it waits for you."],
+          ["Amber", "Needs your answer: a permission or a question."],
+          ["Violet", "Paused."],
+          ["Grey", "Stopped. Start it again to keep working."],
+        ] },
+        { only: "server", note: "Colours and permissions need the agent's hooks: run `tly hooks install` once on the server. Without them a session only shows working while text comes out." },
+        { only: "mac", note: "Colours and permissions need the agent's hooks: install them in the Mac app, **Settings → Agents**." },
+      ] },
+
+      { id: "sessions", title: "Working with sessions", blocks: [
+        { h: "The terminal" },
+        { p: "It is the agent's real terminal: type as you would on the machine. On a phone, the bar under it gives the keys the keyboard lacks: Esc, Tab, arrows, Ctrl‑C and Enter." },
+        { h: "Permissions" },
+        { p: "When an agent asks for permission, a bar appears under the terminal with **Allow** and **Deny**. Allow accepts the option the agent has marked; Deny sends Esc. You can also answer in the terminal itself." },
+        { h: "The session menu" },
+        { p: "Right‑click a session, or use its **…** button." },
+        { keys: [
+          ["Pause · Continue", "Freeze its processes. Frees CPU, not memory."],
+          ["Restart", "Stop it and start it again, resuming the conversation if there is one."],
+          ["Stop", "End its process. The session stays in the list to resume later."],
+          ["Resume · Start", "Start a stopped session. **Start Fresh** begins a new conversation."],
+          ["MCP servers", "Claude sessions only. See its own topic."],
+        ] },
+        { only: "server", keys: [
+          ["Clear Context", "Sends the agent's own command (`/clear` in Claude, `/new` in Codex and opencode)."],
+          ["Show Changes…", "Files changed in its folder and, on a branch, the commits not yet merged."],
+          ["Pin · Unpin", "Pinned sessions go first in their project."],
+          ["Delete", "Forget a stopped session. Its conversation can no longer be resumed from here."],
+        ] },
+        { only: "mac", p: "Renaming, archiving, deleting, worktrees, Show Changes and sending to several sessions are in the Mac app." },
+        { only: "server", h: "Send to several sessions" },
+        { only: "server", p: "The arrow button in the header sends one prompt to several running sessions. Tick them, or name them in the text:" },
+        { only: "server", code: "@api @web run the tests and tell me what fails" },
+        { only: "server", p: "`@name` matches the start of a session's name or of one of its words. A session with a pending permission is skipped: the Enter would accept it." },
+        { h: "Sized for another screen" },
+        { p: "A session has one size for every screen. If another device resized it, the terminal here scrolls and a bar offers **Fit Here**. Typing also claims the size back." },
+      ] },
+
+      { id: "cli", title: "The tly command", blocks: [
+        { p: "`tly` is the command that runs the sessions. Use it from any terminal on the machine, from scripts, and so can an agent: it is how swarms work. Inside a session it is always on the `PATH`." },
+        { only: "server", h: "Set up the server" },
+        { only: "server", keys: [
+          ["tly project add DIR", "Add a project (same as **+** here). `tly project ls` lists them."],
+          ["tly preset add LABEL CMD", "Add an agent to the **+** menu of the projects."],
+          ["tly hooks install", "Status, permissions and resume for Claude Code and Codex."],
+          ["tly skill install", "The swarm skill."],
+          ["tly notify set 'CMD'", "Run a command when a session needs input or finishes a turn."],
+          ["tly web status", "The address and access token of this page."],
+        ] },
+        { h: "See and start" },
+        { keys: [
+          ["tly ls", "List the sessions with their status."],
+          ["tly new --cwd DIR --command claude", "Start a session. Prints its id."],
+          ["  --title NAME", "The name shown in the list."],
+          ["  --prompt TEXT", "First prompt for the agent."],
+          ["  --worktree BRANCH", "Run it in a git worktree on that branch."],
+        ] },
+        { only: "server", keys: [
+          ["tly ls --all", "Also the stopped ones."],
+          ["tly start ID", "Start a stopped session, resuming its conversation. `--fresh` starts a new one."],
+        ] },
+        { h: "Talk to a session" },
+        { keys: [
+          ["tly send ID text --enter", "Type text into it and press Enter."],
+          ["tly ask ID text", "Send a prompt, wait for the turn and print the answer."],
+          ["tly result ID", "The answer of its last finished turn."],
+          ["tly wait ID…", "Wait until the sessions are ready or need an answer. `--any` returns with the first one."],
+          ["tly logs ID --lines 80", "Its recent output."],
+          ["tly attach ID", "Use it from this terminal. Detach with `Ctrl-\\`."],
+        ] },
+        { h: "Stop" },
+        { keys: [
+          ["tly pause ID · tly resume ID", "Freeze and continue."],
+          ["tly kill ID", "End its process. `--tree` includes its workers."],
+          ["tly rm ID", "End it and forget it."],
+          ["tly shutdown", "Stop the service and every session."],
+        ] },
+        { p: "An id can be shortened to its first characters, as long as it is unique." },
+        { h: "Example" },
+        { p: "Start an agent with a task, wait for it and read what it answers:" },
+        { code: "id=$(tly new --cwd ~/code/shop --command claude --title \"Tests\" \\\n  --prompt \"Run the test suite and list the failing tests.\")\ntly wait $id --timeout 600\ntly result $id" },
+        { note: "`tly ask` ends with status 0 when the agent answered, 2 when it needs your answer (nothing is sent while a permission is pending) and 3 on timeout." },
+      ] },
+
+      { id: "swarm", title: "Swarm: agents that start agents", blocks: [
+        { p: "A swarm is one agent, the lead, that splits a big task among several workers. Each worker is a normal session on its own branch and folder. The lead briefs them, waits, reads their reports, reviews the changes and merges them." },
+        { h: "Set it up" },
+        { only: "server", ul: [
+          "`tly skill install` on the server. It teaches Claude Code how to do it.",
+          "`tly hooks install`: the lead needs to know when a worker has finished.",
+          "At most 6 workers per session run at once.",
+        ] },
+        { only: "mac", ul: [
+          "In the Mac app: **Settings → Agents → Swarm → Install Skill**. It teaches Claude Code and opencode how to do it.",
+          "Install the hooks for your agent on the same page: the lead needs to know when a worker has finished.",
+          "**Workers per session** sets how many may run at once (6 by default).",
+        ] },
+        { h: "Ask for one" },
+        { p: "In a Claude session inside a git project, just ask:" },
+        { code: "Use a swarm: one worker adds the CSV export, another the PDF export,\nand a third writes the tests for both. Review and merge when they finish." },
+        { p: "or call the skill directly:" },
+        { code: "/terminaly-swarm migrate the three API clients to the new SDK, one worker each" },
+        { h: "What you see" },
+        { ul: [
+          "Workers appear nested under the lead, which shows a summary of their statuses.",
+          "A worker that needs a permission turns amber like any session: you answer it, not the lead.",
+          "Stopping the lead stops its workers; starting it again resumes those with a saved conversation.",
+        ] },
+        { only: "server", ul: ["**Show Changes…** on a worker shows what it changed before it is merged."] },
+        { h: "When it is worth it" },
+        { p: "Only for parts that are independent: different files, nothing left to decide between them. Each worker is a whole agent and its work has to be reviewed. Two to four is the usual size. A small or tightly coupled task is faster done by one agent." },
+        { h: "By hand" },
+        { p: "The skill only uses `tly`. This is what the lead does, and you can do it yourself from a session:" },
+        { code: "# 1. Start the workers, each on its branch, with a brief that stands alone\na=$(tly new --command claude --worktree swarm/csv --title \"CSV export\" \\\n  --prompt \"Add CSV export to reports/. Run npm test. Commit on this branch, do not push. End with a short report.\")\nb=$(tly new --command claude --worktree swarm/pdf --title \"PDF export\" \\\n  --prompt \"Add PDF export to reports/. Run npm test. Commit on this branch, do not push. End with a short report.\")\n\n# 2. Wait and read the reports\ntly wait $a $b --timeout 540\ntly result $a\ntly result $b\n\n# 3. Send one back if needed\ntly ask $a \"The date column is missing. Fix it and report.\"\n\n# 4. Review and merge, one branch at a time\ngit diff HEAD...swarm/csv\ngit merge swarm/csv\n\n# 5. Clean up\ntly rm $a" },
+        { note: "Workers start from the last commit: they do not see changes you have not committed. A worker cannot start workers of its own." },
+      ] },
+
+      { id: "mcp", title: "MCP servers", blocks: [
+        { p: "MCP servers give Claude Code extra tools: a browser, a design app, your task manager. Each one is a separate process in **every** session, often 100–300 MB. Ten sessions with five servers each is a lot of memory for tools most of them never use." },
+        { h: "Switch them per project" },
+        { ul: [
+          "Open the **…** menu of a Claude session and choose **MCP servers**.",
+          "Each server has a checkbox. It applies to that project (the whole repository, also its worktrees).",
+          "It only affects new sessions: **Restart to apply** restarts this one, keeping its conversation.",
+        ] },
+        { p: "It is the same switch as `/mcp` inside Claude Code; Terminaly just puts it one click away." },
+        { only: "mac", h: "Installed, but off until needed" },
+        { only: "mac", p: "In the Mac app, **Settings → Agents → MCP servers** keeps a server installed and off by default: Terminaly switches it off the first time it starts a Claude session in each project. Switch it on here where you need it; your choice for that project is kept." },
+        { h: "Where each server comes from" },
+        { keys: [
+          ["All projects", "Installed with `claude mcp add --scope user`."],
+          ["This project", "Installed only for this project."],
+          [".mcp.json", "Declared in the repository, shared with your team."],
+          ["Plugin", "Comes with a Claude Code plugin."],
+        ] },
+        { note: "Connectors added on claude.ai are remote and do not appear here." },
+      ] },
+
+      { id: "trouble", title: "Memory and problems", blocks: [
+        { h: "How much each session uses" },
+        { p: "The foot of the list shows the total memory and CPU. Click it for the list by session, with buttons to pause or stop each one and **Pause idle sessions**." },
+        { ul: [
+          "**Pause** frees CPU, not memory.",
+          "**Stop** frees memory. Resume the conversation later.",
+          "Switching off MCP servers you do not use is what saves the most memory per session.",
+        ] },
+        { h: "The dot next to “Terminaly” is not green" },
+        { p: "The page has lost its connection and retries by itself. If it asks for the token again, it has changed." },
+        { only: "server", p: "`tly web status` on the server shows the address and the token; `tly web token` makes a new one." },
+        { only: "mac", p: "The address and the token are in the Mac app, **Settings → Web**." },
+        { h: "An agent's status is wrong" },
+        { only: "server", p: "Check the hooks with `tly hooks status`. Codex ignores new hooks until you approve them with `/hooks` inside Codex." },
+        { only: "mac", p: "Check that its hooks are installed in the Mac app, **Settings → Agents**. Codex ignores new hooks until you approve them with `/hooks` inside Codex." },
+        { only: "server", h: "Nothing responds, or after an update" },
+        { only: "server", p: "Restart the service. It stops the sessions; start them again here or with `tly start ID`, and the conversations resume." },
+        { only: "server", code: "sudo systemctl restart tly" },
+        { only: "mac", h: "Nothing responds, or after an update" },
+        { only: "mac", p: "In the Mac app: **Settings → General → Restart Session Host…**. It stops every session and resumes the agents that have a saved conversation." },
+        { note: "This page is plain HTTP, without encryption: use it only on your own network or through a VPN. Never expose its port to the internet. Anyone with the token can use your sessions." },
+      ] },
+    ],
+
+    es: [
+      { id: "start", title: "Primeros pasos", blocks: [
+        { p: "Esta página muestra las sesiones de agentes que ejecuta Terminaly: Claude Code, Codex, opencode o shells. Cada una sigue en marcha al cerrar la página; vuelves y está donde la dejaste." },
+        { only: "mac", p: "Son las mismas sesiones que en la app Terminaly de tu Mac. Lo que haces aquí se ve allí, y al revés." },
+        { only: "server", p: "Las sesiones corren en el servidor, bajo el servicio `tly`. Lo gestionas todo desde esta página o con el comando `tly` por SSH." },
+        { h: "La lista" },
+        { ul: [
+          "Selector de **espacio** arriba: un espacio, o todos.",
+          "Los **proyectos** son carpetas. Haz clic en el nombre de un proyecto para plegarlo.",
+          "Las **sesiones** van bajo su proyecto. Haz clic en una para abrir su terminal.",
+          "El **+** junto a un proyecto arranca una sesión nueva ahí: elige el agente.",
+        ] },
+        { only: "server", ul: [
+          "El **+** de la cabecera añade un proyecto: una carpeta del servidor. El **…** de un proyecto lo quita (la carpeta no se toca).",
+        ] },
+        { only: "mac", p: "Los proyectos y los espacios se añaden, renombran y quitan en la app del Mac." },
+        { h: "Qué significan los colores" },
+        { keys: [
+          ["Azul", "Trabajando. La línea bajo el nombre dice qué hace: `Edit app.js`, `Bash: npm test`."],
+          ["Verde", "Lista: el turno ha acabado y te espera."],
+          ["Ámbar", "Pide tu respuesta: un permiso o una pregunta."],
+          ["Violeta", "En pausa."],
+          ["Gris", "Detenida. Arráncala otra vez para seguir."],
+        ] },
+        { only: "server", note: "Los colores y los permisos necesitan los hooks del agente: ejecuta `tly hooks install` una vez en el servidor. Sin ellos, una sesión solo sale trabajando mientras escribe texto." },
+        { only: "mac", note: "Los colores y los permisos necesitan los hooks del agente: instálalos en la app del Mac, **Ajustes → Agentes**." },
+      ] },
+
+      { id: "sessions", title: "Trabajar con sesiones", blocks: [
+        { h: "El terminal" },
+        { p: "Es el terminal real del agente: escribe como lo harías en la máquina. En el móvil, la barra de debajo da las teclas que le faltan al teclado: Esc, Tab, flechas, Ctrl‑C y Enter." },
+        { h: "Permisos" },
+        { p: "Cuando un agente pide permiso, sale una barra bajo el terminal con **Permitir** y **Denegar**. Permitir acepta la opción que el agente tiene marcada; Denegar envía Esc. También puedes responder en el propio terminal." },
+        { h: "El menú de la sesión" },
+        { p: "Clic derecho en una sesión, o su botón **…**." },
+        { keys: [
+          ["Pausar · Continuar", "Congela sus procesos. Libera CPU, no memoria."],
+          ["Reiniciar", "La detiene y la arranca otra vez, reanudando la conversación si la hay."],
+          ["Detener", "Termina su proceso. La sesión sigue en la lista para reanudarla después."],
+          ["Reanudar · Iniciar", "Arranca una sesión detenida. **Empezar de cero** abre una conversación nueva."],
+          ["Servidores MCP", "Solo en sesiones de Claude. Tiene su propio tema."],
+        ] },
+        { only: "server", keys: [
+          ["Limpiar contexto", "Envía el comando del propio agente (`/clear` en Claude, `/new` en Codex y opencode)."],
+          ["Ver cambios…", "Archivos cambiados en su carpeta y, si tiene rama, los commits aún sin fusionar."],
+          ["Fijar · Soltar", "Las sesiones fijadas van primero en su proyecto."],
+          ["Eliminar", "Olvida una sesión detenida. Su conversación ya no se puede reanudar desde aquí."],
+        ] },
+        { only: "mac", p: "Renombrar, archivar, eliminar, worktrees, Ver cambios y enviar a varias sesiones están en la app del Mac." },
+        { only: "server", h: "Enviar a varias sesiones" },
+        { only: "server", p: "El botón de la flecha en la cabecera envía un prompt a varias sesiones en marcha. Márcalas, o nómbralas en el texto:" },
+        { only: "server", code: "@api @web ejecutad los tests y decidme qué falla" },
+        { only: "server", p: "`@nombre` casa con el principio del nombre de una sesión o de una de sus palabras. La que tiene un permiso pendiente se salta: el Enter lo aceptaría." },
+        { h: "Ajustado a otra pantalla" },
+        { p: "Una sesión tiene un solo tamaño para todas las pantallas. Si otro dispositivo la redimensionó, aquí el terminal hace scroll y una barra ofrece **Ajustar aquí**. Escribir también reclama el tamaño." },
+      ] },
+
+      { id: "cli", title: "El comando tly", blocks: [
+        { p: "`tly` es el comando que ejecuta las sesiones. Úsalo desde cualquier terminal de la máquina y desde scripts, y un agente también: así funcionan los swarms. Dentro de una sesión está siempre en el `PATH`." },
+        { only: "server", h: "Preparar el servidor" },
+        { only: "server", keys: [
+          ["tly project add DIR", "Añade un proyecto (igual que el **+** de aquí). `tly project ls` los lista."],
+          ["tly preset add NOMBRE CMD", "Añade un agente al menú **+** de los proyectos."],
+          ["tly hooks install", "Estado, permisos y reanudar para Claude Code y Codex."],
+          ["tly skill install", "La skill de swarm."],
+          ["tly notify set 'CMD'", "Ejecuta un comando cuando una sesión pide respuesta o acaba un turno."],
+          ["tly web status", "La dirección y el token de acceso de esta página."],
+        ] },
+        { h: "Ver y arrancar" },
+        { keys: [
+          ["tly ls", "Lista las sesiones con su estado."],
+          ["tly new --cwd DIR --command claude", "Arranca una sesión. Imprime su id."],
+          ["  --title NOMBRE", "El nombre que sale en la lista."],
+          ["  --prompt TEXTO", "Primer prompt para el agente."],
+          ["  --worktree RAMA", "La ejecuta en un worktree de git en esa rama."],
+        ] },
+        { only: "server", keys: [
+          ["tly ls --all", "También las detenidas."],
+          ["tly start ID", "Arranca una sesión detenida, reanudando su conversación. `--fresh` empieza una nueva."],
+        ] },
+        { h: "Hablar con una sesión" },
+        { keys: [
+          ["tly send ID texto --enter", "Escribe el texto en ella y pulsa Enter."],
+          ["tly ask ID texto", "Envía un prompt, espera el turno e imprime la respuesta."],
+          ["tly result ID", "La respuesta de su último turno terminado."],
+          ["tly wait ID…", "Espera a que las sesiones estén listas o pidan respuesta. `--any` vuelve con la primera."],
+          ["tly logs ID --lines 80", "Su salida reciente."],
+          ["tly attach ID", "La usa desde este terminal. Sal con `Ctrl-\\`."],
+        ] },
+        { h: "Parar" },
+        { keys: [
+          ["tly pause ID · tly resume ID", "Congelar y continuar."],
+          ["tly kill ID", "Termina su proceso. `--tree` incluye a sus workers."],
+          ["tly rm ID", "La termina y la olvida."],
+          ["tly shutdown", "Para el servicio y todas las sesiones."],
+        ] },
+        { p: "Un id se puede acortar a sus primeros caracteres, mientras sea único." },
+        { h: "Ejemplo" },
+        { p: "Arrancar un agente con una tarea, esperarlo y leer lo que responde:" },
+        { code: "id=$(tly new --cwd ~/code/tienda --command claude --title \"Tests\" \\\n  --prompt \"Ejecuta los tests y lista los que fallan.\")\ntly wait $id --timeout 600\ntly result $id" },
+        { note: "`tly ask` acaba con estado 0 si el agente respondió, 2 si pide tu respuesta (no se envía nada mientras hay un permiso pendiente) y 3 si se agota el tiempo." },
+      ] },
+
+      { id: "swarm", title: "Swarm: agentes que lanzan agentes", blocks: [
+        { p: "Un swarm es un agente, el jefe, que reparte una tarea grande entre varios workers. Cada worker es una sesión normal en su propia rama y carpeta. El jefe les da el encargo, espera, lee sus informes, revisa los cambios y los fusiona." },
+        { h: "Prepararlo" },
+        { only: "server", ul: [
+          "`tly skill install` en el servidor. Enseña a Claude Code cómo hacerlo.",
+          "`tly hooks install`: el jefe necesita saber cuándo ha terminado un worker.",
+          "Como mucho 6 workers por sesión en marcha a la vez.",
+        ] },
+        { only: "mac", ul: [
+          "En la app del Mac: **Ajustes → Agentes → Swarm → Instalar skill**. Enseña a Claude Code y a opencode cómo hacerlo.",
+          "Instala en la misma página los hooks de tu agente: el jefe necesita saber cuándo ha terminado un worker.",
+          "**Workers por sesión** fija cuántos pueden estar en marcha a la vez (6 por defecto).",
+        ] },
+        { h: "Pedir uno" },
+        { p: "En una sesión de Claude dentro de un proyecto git, pídelo sin más:" },
+        { code: "Usa un swarm: un worker añade la exportación a CSV, otro la de PDF\ny un tercero escribe los tests de las dos. Revisa y fusiona cuando acaben." },
+        { p: "o llama a la skill directamente:" },
+        { code: "/terminaly-swarm migra los tres clientes de la API al SDK nuevo, un worker cada uno" },
+        { h: "Qué ves" },
+        { ul: [
+          "Los workers salen anidados bajo el jefe, que lleva un resumen de sus estados.",
+          "Un worker que pide un permiso se pone en ámbar como cualquier sesión: respondes tú, no el jefe.",
+          "Detener al jefe detiene a sus workers; arrancarlo otra vez reanuda los que tienen conversación guardada.",
+        ] },
+        { only: "server", ul: ["**Ver cambios…** en un worker enseña lo que ha cambiado antes de fusionarlo."] },
+        { h: "Cuándo compensa" },
+        { p: "Solo con partes independientes: archivos distintos y nada por decidir entre ellas. Cada worker es un agente entero y su trabajo hay que revisarlo. Lo normal son de dos a cuatro. Una tarea pequeña o muy trabada la hace antes un solo agente." },
+        { h: "A mano" },
+        { p: "La skill solo usa `tly`. Esto es lo que hace el jefe, y puedes hacerlo tú desde una sesión:" },
+        { code: "# 1. Arranca los workers, cada uno en su rama, con un encargo que se entienda solo\na=$(tly new --command claude --worktree swarm/csv --title \"Exportar CSV\" \\\n  --prompt \"Añade la exportación a CSV en reports/. Ejecuta npm test. Haz commit en esta rama, sin push. Acaba con un informe corto.\")\nb=$(tly new --command claude --worktree swarm/pdf --title \"Exportar PDF\" \\\n  --prompt \"Añade la exportación a PDF en reports/. Ejecuta npm test. Haz commit en esta rama, sin push. Acaba con un informe corto.\")\n\n# 2. Espera y lee los informes\ntly wait $a $b --timeout 540\ntly result $a\ntly result $b\n\n# 3. Devuélvele el trabajo a uno si hace falta\ntly ask $a \"Falta la columna de fecha. Arréglalo e informa.\"\n\n# 4. Revisa y fusiona, una rama cada vez\ngit diff HEAD...swarm/csv\ngit merge swarm/csv\n\n# 5. Limpia\ntly rm $a" },
+        { note: "Los workers parten del último commit: no ven los cambios que no hayas confirmado. Un worker no puede lanzar workers." },
+      ] },
+
+      { id: "mcp", title: "Servidores MCP", blocks: [
+        { p: "Los servidores MCP dan a Claude Code herramientas extra: un navegador, una app de diseño, tu gestor de tareas. Cada uno es un proceso aparte en **cada** sesión, a menudo de 100 a 300 MB. Diez sesiones con cinco servidores cada una son mucha memoria para herramientas que casi ninguna usa." },
+        { h: "Encenderlos y apagarlos por proyecto" },
+        { ul: [
+          "Abre el menú **…** de una sesión de Claude y elige **Servidores MCP**.",
+          "Cada servidor tiene su casilla. Vale para ese proyecto (el repositorio entero, también sus worktrees).",
+          "Solo afecta a sesiones nuevas: **Reiniciar para aplicar** reinicia esta, conservando su conversación.",
+        ] },
+        { p: "Es el mismo interruptor que `/mcp` dentro de Claude Code; Terminaly solo lo deja a un clic." },
+        { only: "mac", h: "Instalado, pero apagado hasta que haga falta" },
+        { only: "mac", p: "En la app del Mac, **Ajustes → Agentes → Servidores MCP** deja un servidor instalado y apagado por defecto: Terminaly lo apaga la primera vez que arranca una sesión de Claude en cada proyecto. Enciéndelo aquí donde lo necesites; lo que elijas para ese proyecto se conserva." },
+        { h: "De dónde sale cada servidor" },
+        { keys: [
+          ["Todos los proyectos", "Instalado con `claude mcp add --scope user`."],
+          ["Este proyecto", "Instalado solo para este proyecto."],
+          [".mcp.json", "Declarado en el repositorio, compartido con tu equipo."],
+          ["Plugin", "Viene con un plugin de Claude Code."],
+        ] },
+        { note: "Los conectores añadidos en claude.ai son remotos y no salen aquí." },
+      ] },
+
+      { id: "trouble", title: "Memoria y problemas", blocks: [
+        { h: "Cuánto usa cada sesión" },
+        { p: "El pie de la lista muestra la memoria y la CPU totales. Haz clic para ver la lista por sesión, con botones para pausar o detener cada una y **Pausar sesiones inactivas**." },
+        { ul: [
+          "**Pausar** libera CPU, no memoria.",
+          "**Detener** libera memoria. Reanuda la conversación después.",
+          "Apagar los servidores MCP que no usas es lo que más memoria ahorra por sesión.",
+        ] },
+        { h: "El punto junto a «Terminaly» no está verde" },
+        { p: "La página ha perdido la conexión y reintenta sola. Si vuelve a pedir el token, es que ha cambiado." },
+        { only: "server", p: "`tly web status` en el servidor muestra la dirección y el token; `tly web token` genera uno nuevo." },
+        { only: "mac", p: "La dirección y el token están en la app del Mac, **Ajustes → Web**." },
+        { h: "El estado de un agente no es correcto" },
+        { only: "server", p: "Comprueba los hooks con `tly hooks status`. Codex ignora los hooks nuevos hasta que los apruebas con `/hooks` dentro de Codex." },
+        { only: "mac", p: "Comprueba que sus hooks están instalados en la app del Mac, **Ajustes → Agentes**. Codex ignora los hooks nuevos hasta que los apruebas con `/hooks` dentro de Codex." },
+        { only: "server", h: "Nada responde, o tras una actualización" },
+        { only: "server", p: "Reinicia el servicio. Detiene las sesiones; arráncalas otra vez aquí o con `tly start ID`, y las conversaciones se reanudan." },
+        { only: "server", code: "sudo systemctl restart tly" },
+        { only: "mac", h: "Nada responde, o tras una actualización" },
+        { only: "mac", p: "En la app del Mac: **Ajustes → General → Reiniciar el servicio de sesiones…**. Detiene todas las sesiones y reanuda los agentes que tienen conversación guardada." },
+        { note: "Esta página es HTTP sin cifrar: úsala solo en tu propia red o por VPN. Nunca expongas su puerto a internet. Cualquiera con el token puede usar tus sesiones." },
+      ] },
+    ],
+  };
+
+  const lang = (navigator.languages || [navigator.language]).some((l) => /^(es|ca|gl|eu)\b/i.test(l)) ? "es" : "en";
+  const T = ui[lang];
+  const fold = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  // **bold** and `code` only, built as nodes: no HTML is ever parsed.
+  function inline(parent, text) {
+    for (const part of text.split(/(\*\*[^*]+\*\*|`[^`]+`)/)) {
+      if (part.startsWith("**") && part.length > 4) parent.append(el("strong", null, part.slice(2, -2)));
+      else if (part.startsWith("`") && part.length > 2) parent.append(el("code", null, part.slice(1, -1)));
+      else if (part) parent.append(part);
+    }
+    return parent;
+  }
+
+  function blockText(b) {
+    return [b.h, b.p, b.note, b.code, ...(b.ul || []), ...(b.keys || []).flat()].filter(Boolean).join(" ");
+  }
+
+  // The page is plain HTTP on the local network, where navigator.clipboard does not exist.
+  function copy(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(() => true, () => legacyCopy(text));
+    return Promise.resolve(legacyCopy(text));
+  }
+
+  function legacyCopy(text) {
+    const area = el("textarea");
+    area.value = text;
+    area.style.cssText = "position:fixed;opacity:0";
+    dialog.append(area); // inside the modal, or it cannot take the focus
+    area.select();
+    let done = false;
+    try { done = document.execCommand("copy"); } catch (_) { /* not supported */ }
+    area.remove();
+    return done;
+  }
+
+  function renderBlock(b) {
+    if (b.h) return el("h3", null, b.h);
+    if (b.p) return inline(el("p"), b.p);
+    if (b.ul) {
+      const ul = el("ul");
+      for (const item of b.ul) ul.append(inline(el("li"), item));
+      return ul;
+    }
+    if (b.keys) {
+      const dl = el("dl", "help-keys");
+      for (const [key, what] of b.keys) dl.append(el("dt", null, key), inline(el("dd"), what));
+      return dl;
+    }
+    if (b.code) {
+      const box = el("div", "help-code");
+      const btn = el("button", "secondary compact", T.copy);
+      btn.type = "button";
+      btn.onclick = async () => {
+        if (!(await copy(b.code))) return;
+        btn.textContent = T.copied;
+        setTimeout(() => { btn.textContent = T.copy; }, 1500);
+      };
+      box.append(el("pre", null, b.code), btn);
+      return box;
+    }
+    return inline(el("p", "help-note"), b.note);
+  }
+
+  let dialog = null, nav = null, page = null, search = null;
+  let topics = [], selected = "start";
+
+  function build() {
+    dialog = el("dialog", "help-dialog");
+    dialog.setAttribute("aria-label", T.title);
+    const card = el("div", "help-card");
+    const side = el("div", "help-side");
+    search = el("input");
+    search.type = "search";
+    search.placeholder = T.search;
+    search.setAttribute("aria-label", T.search);
+    search.oninput = render;
+    nav = el("nav", "help-nav");
+    nav.setAttribute("aria-label", T.topics);
+    side.append(search, nav);
+    const main = el("div", "help-main");
+    page = el("div", "help-page");
+    page.tabIndex = 0;
+    const close = el("button", "icon-btn help-close", "×");
+    close.type = "button";
+    close.title = T.close;
+    close.setAttribute("aria-label", T.close);
+    close.onclick = () => dialog.close();
+    main.append(close, page);
+    card.append(side, main);
+    dialog.append(card);
+    // A click on the backdrop lands on the dialog itself.
+    dialog.addEventListener("click", (ev) => { if (ev.target === dialog) dialog.close(); });
+    document.body.append(dialog);
+  }
+
+  function render() {
+    const words = fold(search.value).split(/\s+/).filter(Boolean);
+    const shown = topics.filter((tp) => {
+      const hay = fold(tp.title + " " + tp.blocks.map(blockText).join(" "));
+      return words.every((w) => hay.includes(w));
+    });
+    const topic = shown.find((tp) => tp.id === selected) || shown[0];
+    nav.replaceChildren();
+    for (const tp of shown) {
+      const b = el("button", null, tp.title);
+      b.type = "button";
+      if (tp === topic) b.setAttribute("aria-current", "true");
+      b.onclick = () => { selected = tp.id; render(); };
+      nav.append(b);
+    }
+    if (!shown.length) nav.append(el("p", "none", T.none));
+    // On phones the topics are one scrolling row.
+    nav.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    page.replaceChildren();
+    if (topic) {
+      page.append(el("h2", null, topic.title), ...topic.blocks.map(renderBlock));
+      page.scrollTop = 0;
+    }
+  }
+
+  /// `server`: the page is served by Terminaly Server, not by the Mac app.
+  function open(server) {
+    if (!dialog) build();
+    const mode = server ? "server" : "mac";
+    topics = content[lang].map((tp) => ({ ...tp, blocks: tp.blocks.filter((b) => !b.only || b.only === mode) }));
+    search.value = "";
+    render();
+    if (!dialog.open) dialog.showModal();
+  }
+
+  window.TerminalyHelp = { open, content };
+})();

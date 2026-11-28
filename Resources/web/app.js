@@ -15,7 +15,7 @@
   const strings = {
     en: {
       loginHelp: "Paste the access token from Terminaly → Settings → Web on your Mac.",
-      tokenPlaceholder: "Access token", connect: "Connect", logout: "Sign out", sessions: "Sessions",
+      tokenPlaceholder: "Access token", connect: "Connect", logout: "Sign out", help: "Help", sessions: "Sessions",
       empty: "Pick a session.", noSessions: "No projects yet. Add one in Terminaly on the Mac.",
       permission: "Needs your permission", allow: "Allow", deny: "Deny", pause: "Pause", resume: "Resume",
       badToken: "That token is not valid.", reconnecting: "Reconnecting…",
@@ -41,7 +41,7 @@
     },
     es: {
       loginHelp: "Pega el token de acceso de Terminaly → Ajustes → Web de tu Mac.",
-      tokenPlaceholder: "Token de acceso", connect: "Conectar", logout: "Cerrar sesión", sessions: "Sesiones",
+      tokenPlaceholder: "Token de acceso", connect: "Conectar", logout: "Cerrar sesión", help: "Ayuda", sessions: "Sesiones",
       empty: "Elige una sesión.", noSessions: "Aún no hay proyectos. Añade uno en Terminaly en el Mac.",
       permission: "Necesita tu permiso", allow: "Permitir", deny: "Denegar", pause: "Pausar", resume: "Reanudar",
       badToken: "El token no es válido.", reconnecting: "Reconectando…",
@@ -974,6 +974,7 @@
     $("token").value = "";
     connect();
   };
+  $("help-open").onclick = () => window.TerminalyHelp.open(!!catalog.server);
   $("logout").onclick = () => {
     store.set("token", null);
     token = null;
