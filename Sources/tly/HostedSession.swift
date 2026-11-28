@@ -13,6 +13,8 @@ final class HostedSession {
     let title: String?
     let prompt: String?
     let projectPath: String?
+    /// The Docker sandbox its command goes into, if any.
+    let sandbox: String?
     let branch: String?
     /// Finished turns, and what the agent said (or the shell printed) in the last one.
     private(set) var turns = 0
@@ -46,7 +48,7 @@ final class HostedSession {
     var onExit: ((HostedSession) -> Void)?
 
     init(id: UUID, command: String, cwd: String, queue: DispatchQueue, parent: UUID? = nil, title: String? = nil,
-         prompt: String? = nil, projectPath: String? = nil, branch: String? = nil) {
+         prompt: String? = nil, projectPath: String? = nil, branch: String? = nil, sandbox: String? = nil) {
         self.id = id
         self.command = command
         self.cwd = cwd
@@ -56,6 +58,7 @@ final class HostedSession {
         self.prompt = prompt
         self.projectPath = projectPath
         self.branch = branch
+        self.sandbox = sandbox
         // It starts with work to do: "idle" must mean the prompt was answered, not that the agent just opened.
         if prompt != nil { status = "working" }
     }
@@ -64,7 +67,7 @@ final class HostedSession {
         SessionInfo(id: id, command: command, cwd: cwd, pid: pid, running: running,
                     status: status, exitCode: exitCode, createdAt: createdAt,
                     permission: permissionPending, agentSessionID: agentSessionID, parent: parent, title: title,
-                    projectPath: projectPath, branch: branch, turns: turns, detail: detail)
+                    projectPath: projectPath, branch: branch, turns: turns, detail: detail, sandbox: sandbox)
     }
 
     var replay: [UInt8] { ring.contents }

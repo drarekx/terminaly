@@ -9,6 +9,9 @@ public struct DaemonConfig: Codable, Equatable, Sendable {
     public static let defaultMaxWorkers = 6
     public static let maxWorkersRange = 1...16
 
+    /// `tly sbx-bridge` is registered in sbx (Docker Sandboxes) as an MCP server: sandbox sessions load it.
+    public var sandboxBridge: Bool?
+
     public init(maxWorkers: Int? = nil) {
         self.maxWorkers = maxWorkers
     }

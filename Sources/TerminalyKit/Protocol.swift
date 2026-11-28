@@ -118,6 +118,9 @@ public struct Message: Codable {
     /// Turns the session has finished. `send` replies with the count at that moment, so the caller
     /// can wait for the next one instead of racing the status change.
     public var turns: Int?
+    /// `create`: the Docker sandbox (`sbx`) the session's command goes into. Kept by the host so whoever
+    /// lists the session (the app adopting it, `tly sbx-bridge`) knows which sandbox it shows.
+    public var sandbox: String?
 
     public init(type: String, reqID: Int? = nil, id: UUID? = nil) {
         self.type = type
@@ -144,11 +147,15 @@ public struct SessionInfo: Codable, Hashable {
     public var turns: Int?
     /// Same as the `detail` of the last status event: what a working agent is doing, or why it needs input.
     public var detail: String?
+    /// The Docker sandbox this session shows, as given to `create`.
+    public var sandbox: String?
 
     public init(id: UUID, command: String, cwd: String, pid: Int32, running: Bool, status: String, exitCode: Int32?, createdAt: Date,
                 permission: Bool? = nil, agentSessionID: String? = nil, parent: UUID? = nil, title: String? = nil,
-                projectPath: String? = nil, branch: String? = nil, turns: Int? = nil, detail: String? = nil) {
+                projectPath: String? = nil, branch: String? = nil, turns: Int? = nil, detail: String? = nil,
+                sandbox: String? = nil) {
         self.id = id
+        self.sandbox = sandbox
         self.command = command
         self.cwd = cwd
         self.pid = pid

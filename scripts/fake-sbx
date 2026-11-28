@@ -1,0 +1,62 @@
+#!/bin/sh
+# Stands in for Docker Sandboxes (sbx) in the tests: CI has no KVM. State is one file per sandbox in
+# $FAKE_SBX_DIR, holding "agent status workspace".
+dir="${FAKE_SBX_DIR:?FAKE_SBX_DIR is not set}"
+mkdir -p "$dir"
+cmd="$1"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  ls)
+    printf '['
+    sep=''
+    for f in "$dir"/*; do
+      [ -f "$f" ] || continue
+      read -r agent status ws < "$f"
+      printf '%s{"name":"%s","agent":"%s","status":"%s","workspaces":["%s"]}' "$sep" "$(basename "$f")" "$agent" "$status" "$ws"
+      sep=','
+    done
+    printf ']\n' ;;
+  run)
+    name=''
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --name) name="$2"; shift 2 ;;
+        --memory|--cpus|--static-mcp) shift 2 ;;
+        *) break ;;
+      esac
+    done
+    if [ -n "$name" ]; then
+      [ -e "$dir/$name" ] && { echo "sandbox $name already exists" >&2; exit 1; }
+      echo "$1 running $(pwd -P)" > "$dir/$name"
+    else
+      name="$1"
+      [ -e "$dir/$name" ] || { echo "no sandbox $name" >&2; exit 1; }
+      read -r agent status ws < "$dir/$name"
+      echo "$agent running $ws" > "$dir/$name"
+    fi
+    echo "fake sandbox $name"
+    exec sleep 600 ;;
+  stop)
+    [ -e "$dir/$1" ] || { echo "no sandbox $1" >&2; exit 1; }
+    read -r agent status ws < "$dir/$1"
+    echo "$agent stopped $ws" > "$dir/$1" ;;
+  rm)
+    # Like the real one: it asks on the terminal unless forced.
+    [ "$1" = --force ] && shift || { echo "error: stdin is not a terminal; use --force to skip confirmation" >&2; exit 1; }
+    [ -e "$dir/$1" ] || { echo "no sandbox $1" >&2; exit 1; }
+    rm "$dir/$1" ;;
+  mcp)
+    # mcp add NAME --command CMD | mcp rm NAME: kept in a file next to the sandboxes' folder.
+    case "$1" in
+      add)
+        # Like the real one: --command is the executable alone, its arguments go in --args.
+        [ -x "$4" ] || { echo "error: server \"$2\": command not found: exec: \"$4\"" >&2; exit 1; }
+        echo "$4 $6" > "$dir.mcp-$2" ;;
+      rm) rm -f "$dir.mcp-$2" ;;
+      ls) for f in "$dir".mcp-*; do [ -f "$f" ] && echo "${f##*.mcp-}  local stdio · ready"; done; true ;;
+      load)
+        [ -f "$dir.mcp-$2" ] && [ -e "$dir/$4" ] || { echo "no such server or sandbox" >&2; exit 1; }
+        echo "$2" > "$dir.loaded-$4" ;;
+      *) echo "fake sbx: unknown mcp command $1" >&2; exit 2 ;;
+    esac ;;
+  *) echo "fake sbx: unknown command $cmd" >&2; exit 2 ;;
+esac

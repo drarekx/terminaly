@@ -607,6 +607,9 @@ struct AppStateFile: Decodable {
         var createdAt: Date?
         var parentID: UUID?
         var pinned: Bool?
+        /// The Docker sandbox (`sbx`) the session shows.
+        var sandbox: String?
+        var branch: String?
     }
 
     var workspaces: [Workspace]?

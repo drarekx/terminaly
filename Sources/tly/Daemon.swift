@@ -160,7 +160,7 @@ final class Daemon {
             }
             let s = HostedSession(id: id, command: msg.command ?? "", cwd: msg.cwd ?? NSHomeDirectory(), queue: queue,
                                   parent: parent?.id, title: msg.title, prompt: msg.prompt,
-                                  projectPath: msg.projectPath, branch: msg.branch)
+                                  projectPath: msg.projectPath, branch: msg.branch, sandbox: msg.sandbox)
             wire(s)
             guard s.start(cols: msg.cols ?? 80, rows: msg.rows ?? 24, hookPort: hooks.port, hookToken: hooks.token) else {
                 reply.error = "spawn failed"
