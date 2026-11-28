@@ -198,7 +198,8 @@ final class TerminalRegistry {
         m.sandbox = session.sandbox
         (m.cols, m.rows) = view.gridSize
         starting.insert(session.id)
-        client.request(m, timeout: Self.replyTimeout) { [weak self] reply in
+        // The host holds the start of a sandbox session while sbx is still stopping that sandbox.
+        client.request(m, timeout: session.sandbox == nil ? Self.replyTimeout : max(Self.replyTimeout, 60)) { [weak self] reply in
             guard let self else { return }
             self.starting.remove(session.id)
             if let error = reply.error {

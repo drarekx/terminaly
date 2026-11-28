@@ -36,6 +36,8 @@ case "$cmd" in
     echo "fake sandbox $name"
     exec sleep 600 ;;
   stop)
+    # The real one takes a while; the tests set a delay to check nothing starts in the middle of it.
+    sleep "${FAKE_SBX_STOP_DELAY:-0}"
     [ -e "$dir/$1" ] || { echo "no sandbox $1" >&2; exit 1; }
     read -r agent status ws < "$dir/$1"
     echo "$agent stopped $ws" > "$dir/$1" ;;

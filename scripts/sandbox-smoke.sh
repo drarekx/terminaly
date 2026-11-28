@@ -9,7 +9,7 @@ export TERMINALY_STATE_DIR=$(mktemp -d)
 unset TERMINALY_SESSION_ID
 # The session's shell runs the sbx command: a plain shell, with the fake sbx in the daemon's environment.
 export SHELL=/bin/sh
-export TERMINALY_SBX="$(cd "$(dirname "$0")" && pwd)/fake-sbx" FAKE_SBX_DIR="$TERMINALY_STATE_DIR/sbx"
+export TERMINALY_SBX="$(cd "$(dirname "$0")" && pwd)/fake-sbx" FAKE_SBX_DIR="$TERMINALY_STATE_DIR/sbx" FAKE_SBX_STOP_DELAY=1
 fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
 field() { "$TLY" ls --json | python3 -c "import json,sys; print(next((s.get('$2') for s in json.load(sys.stdin) if s['id'].lower().startswith('$1'.lower())), None))"; }
@@ -42,7 +42,7 @@ check "a custom name, memory and cpus" '[ "$(field "$custom" sandbox)" = custom-
 check "sandbox ls shows each one with its session" '"$TLY" sandbox ls | grep -q "^$sbname *running *codex *session $(echo "$sb" | cut -c1-8)$" && "$TLY" sandbox ls | grep -q "^custom-box *running *claude *session $(echo "$custom" | cut -c1-8)$"'
 echo "claude stopped /somewhere/else" > "$FAKE_SBX_DIR/stranger"
 check "sandbox ls shows sandboxes without a session too" '"$TLY" sandbox ls | grep -q "^stranger *stopped *claude *$"'
-"$TLY" kill "$custom" >/dev/null; sleep 1.5
+"$TLY" kill "$custom" >/dev/null; sleep 2.5
 check "ending the session stops its sandbox: no agent is left running inside" '[ "$(sbx_field custom-box status)" = stopped ] && [ "$(sbx_field "$sbname" status)" = running ]'
 "$TLY" sandbox stop "$sbname"
 check "sandbox stop" '[ "$(sbx_field "$sbname" status)" = stopped ]'

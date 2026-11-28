@@ -15,6 +15,8 @@ enum SelfTest {
             setenv("TERMINALY_SBX", fake, 1)
             let dir = TerminalyPaths.stateDir.appendingPathComponent("fake-sbx").path
             setenv("FAKE_SBX_DIR", dir, 1)
+            // sbx takes a while to stop a sandbox: a restart must not start in the middle of it.
+            setenv("FAKE_SBX_STOP_DELAY", "1", 1)
         }
         store.connectToHost {
             Task { await steps(store) }
@@ -429,7 +431,10 @@ enum SelfTest {
         let back = await waitUntil(5) { store.terminals.isRunning(s.id) }
         let reopenInfo = await liveSessions(store).first { $0.id == s.id }
         let reopened = back && reopenInfo?.command == Sandbox.reopenCommand(name: name) && reopenInfo?.sandbox == name
-        let one = ((try? Sandbox.list()) ?? []).map(\.name) == [name]
+        // Stopping the session stops the sandbox, which takes a while; the restart waited for it.
+        try? await Task.sleep(for: .seconds(2.5))
+        let boxes = (try? Sandbox.list()) ?? []
+        let one = boxes.map(\.name) == [name] && boxes.first?.status == "running" && store.terminals.isRunning(s.id)
         // Gone: the session must not start (sbx run NAME would fail, or make a new one).
         store.stop(s.id)
         try? Sandbox.remove(name)

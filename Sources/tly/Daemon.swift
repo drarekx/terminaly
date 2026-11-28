@@ -10,6 +10,8 @@ final class Daemon {
     /// Removed sessions whose processes have not exited yet. They must stay alive until then: with the
     /// session gone nobody reads or closes its PTY, and its processes hang forever while exiting.
     private var dying: [UUID: HostedSession] = [:]
+    /// Sandboxes being stopped, each with the `create`s that wait for it.
+    private var stoppingSandboxes: [String: [() -> Void]] = [:]
     private var clients: [ObjectIdentifier: Client] = [:]
     private var listenSource: DispatchSourceRead?
     private let hooks = HookServer()
@@ -76,7 +78,7 @@ final class Daemon {
     }
 
     private func checkIdle() {
-        let busy = !clients.isEmpty || !dying.isEmpty || sessions.values.contains { $0.running }
+        let busy = !clients.isEmpty || !dying.isEmpty || !stoppingSandboxes.isEmpty || sessions.values.contains { $0.running }
         if busy {
             idleSince = Date()
         } else if Date().timeIntervalSince(idleSince) > Self.idleExitSeconds {
@@ -134,6 +136,12 @@ final class Daemon {
             reply.sessions = sessions.values.map(\.info).sorted { $0.createdAt < $1.createdAt }
 
         case "create":
+            // Its sandbox is still being stopped after the last session left it (a restart is stop and start
+            // in a row): starting now would let that stop land on the new agent. Answered when it is done.
+            if let box = msg.sandbox, stoppingSandboxes[box] != nil {
+                stoppingSandboxes[box]?.append { [weak self] in self?.handle(frame, from: client) }
+                return
+            }
             let id = msg.id ?? UUID()
             if let existing = sessions[id], existing.running {
                 reply.error = "session already running"
@@ -300,14 +308,17 @@ final class Daemon {
     /// would start a second one next to it. Stopping the sandbox ends it; reopening starts it again.
     /// Not while another session still shows the same sandbox.
     private func stopSandbox(of s: HostedSession) {
-        guard let name = s.sandbox,
+        guard let name = s.sandbox, stoppingSandboxes[name] == nil,
               !sessions.values.contains(where: { $0.id != s.id && $0.running && $0.sandbox == name }) else { return }
+        stoppingSandboxes[name] = []
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            do {
-                try Sandbox.stop(name)
-                self?.queue.async { self?.log("sandbox \(name) stopped") }
-            } catch {
-                self?.queue.async { self?.log("sandbox \(name) not stopped: \(error.localizedDescription)") }
+            let failure: String?
+            do { try Sandbox.stop(name); failure = nil } catch { failure = error.localizedDescription }
+            self?.queue.async {
+                guard let self else { return }
+                self.log(failure.map { "sandbox \(name) not stopped: \($0)" } ?? "sandbox \(name) stopped")
+                let waiting = self.stoppingSandboxes.removeValue(forKey: name) ?? []
+                for start in waiting { start() }
             }
         }
     }
