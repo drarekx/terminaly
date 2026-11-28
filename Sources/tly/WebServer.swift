@@ -197,6 +197,8 @@ final class WebServer {
     func catalog() -> [String: Any] {
         let state = AppStateFile.load()
         return [
+            // Docker sandboxes, only where sbx is installed.
+            "sbx": Sandbox.available,
             "workspaces": (state.workspaces ?? []).map { ["id": $0.id.uuidString, "name": $0.name ?? "", "color": $0.color ?? "blue"] },
             "projects": (state.projects ?? []).map {
                 ["id": $0.id.uuidString, "name": $0.name ?? "", "workspaceID": $0.workspaceID?.uuidString ?? ""]
@@ -211,6 +213,7 @@ final class WebServer {
                     "createdAt": s.createdAt?.timeIntervalSinceReferenceDate ?? 0,
                     "parentID": s.parentID?.uuidString ?? "",
                     "pinned": s.pinned == true,
+                    "sandbox": s.sandbox ?? "",
                     "resumable": AgentResume.command(for: s.command ?? "", agentSessionID: s.agentSessionID) != nil,
                 ]
             },
@@ -321,11 +324,27 @@ final class WebBridge {
             let command = obj["resume"] as? Bool == true
                 ? AgentResume.command(for: s.command ?? "", agentSessionID: s.agentSessionID)
                 : s.command ?? ""
-            guard let command else { return sendJSON(["type": "started", "id": id.uuidString, "error": "nothing to resume"]) }
             let cwd = s.worktreePath ?? state.project(s.projectID)?.path ?? NSHomeDirectory()
+            if s.sandbox != nil || Sandbox.legacyAgent(command: s.command ?? "") != nil {
+                return startInSandbox(s, cwd: cwd, state: state, cols: cols, rows: rows)
+            }
+            guard let command else { return sendJSON(["type": "started", "id": id.uuidString, "error": "nothing to resume"]) }
             create(id: id, command: command, cwd: cwd, cols: cols, rows: rows)
         case "new":
             let state = AppStateFile.load()
+            if let agent = obj["sandbox"] as? String {
+                guard Sandbox.available, Sandbox.agents.contains(agent),
+                      let project = state.project((obj["projectID"] as? String).flatMap(UUID.init(uuidString:))),
+                      let path = project.path else {
+                    return sendJSON(["type": "started", "error": "sandboxes are not available"])
+                }
+                // Nothing is saved here: the app owns state.json and adopts the session from the daemon,
+                // which keeps its sandbox name.
+                let id = UUID()
+                let name = Sandbox.defaultName(folder: path, session: id)
+                let command = Sandbox.createCommand(name: name, agent: agent, bridgeTly: Sandbox.bridgeLoader(tlyPath: selfPath))
+                return create(id: id, command: command, cwd: path, cols: cols, rows: rows, sandbox: name, title: Self.title(agent: agent))
+            }
             guard let project = state.project((obj["projectID"] as? String).flatMap(UUID.init(uuidString:))),
                   let preset = state.presetList.first(where: { $0.id == obj["presetID"] as? String }) else {
                 return sendJSON(["type": "started", "error": "unknown project or preset"])
@@ -333,6 +352,9 @@ final class WebBridge {
             create(id: UUID(), command: preset.command, cwd: project.path ?? NSHomeDirectory(), cols: cols, rows: rows)
         case "mcp", "mcpSet":
             mcp(obj, set: type == "mcpSet")
+        case "sandboxes", "sandboxOpen", "sandboxStop", "sandboxRemove":
+            guard Sandbox.available else { return sendJSON(["type": "sandboxes", "error": "sandboxes are not available"]) }
+            sandboxes(type, obj, cols: cols, rows: rows)
         default:
             break
         }
@@ -386,14 +408,90 @@ final class WebBridge {
         }
     }
 
+    private static func title(agent: String?) -> String? {
+        guard let agent, !agent.isEmpty else { return nil }
+        return agent.prefix(1).uppercased() + agent.dropFirst()
+    }
+
+    /// A saved session that goes into a sandbox: back into its own, never a new one. Its sandbox may be
+    /// gone, or (a session from before sandboxes were tracked) not known yet: sbx is asked off this queue.
+    private func startInSandbox(_ s: AppStateFile.Session, cwd: String, state: AppStateFile, cols: Int, rows: Int) {
+        let taken = Set((state.sessions ?? []).filter { $0.id != s.id }.compactMap(\.sandbox))
+        DispatchQueue.global().async { [weak self] in
+            let found = Result { try Sandbox.reopenName(sandbox: s.sandbox, command: s.command ?? "", folder: cwd, taken: taken) }
+            let loader = Sandbox.bridgeLoader(tlyPath: selfPath)
+            guard let self else { return }
+            self.queue.async {
+                switch found {
+                case .failure(let error):
+                    self.sendJSON(["type": "started", "id": s.id.uuidString, "error": error.localizedDescription])
+                case .success(let name?):
+                    // The daemon keeps the name; the app learns it from there (also for an adopted older session).
+                    self.create(id: s.id, command: Sandbox.reopenCommand(name: name, bridgeTly: loader), cwd: cwd,
+                                cols: cols, rows: rows, sandbox: name)
+                case .success(nil):
+                    self.create(id: s.id, command: s.command ?? "", cwd: cwd, cols: cols, rows: rows)
+                }
+            }
+        }
+    }
+
+    /// Lists a project's sandboxes and, for the other commands, opens, stops or removes one of them.
+    /// The name must be in that list: the page cannot reach a sandbox outside the projects.
+    private func sandboxes(_ type: String, _ obj: [String: Any], cols: Int, rows: Int) {
+        let rawProject = obj["projectID"] as? String ?? ""
+        let wanted = obj["name"] as? String
+        guard let projectID = UUID(uuidString: rawProject) else { return sendJSON(["type": "sandboxes", "error": "unknown project"]) }
+        // sbx talks to its own service and may take seconds, and the daemon is asked with a blocking
+        // connection: not on the connection's queue.
+        DispatchQueue.global().async { [weak self] in
+            var reply: [String: Any] = ["type": "sandboxes", "projectID": rawProject]
+            var open: (box: ProjectSandbox, cwd: String)?
+            do {
+                let mine = { try ProjectSandbox.list(in: projectID) }
+                var list = try mine()
+                if type != "sandboxes" {
+                    guard let target = list.first(where: { $0.info.name == wanted }) else { throw Sandbox.Failure(message: "unknown sandbox") }
+                    switch type {
+                    case "sandboxStop": try Sandbox.stop(target.info.name)
+                    case "sandboxRemove": try Sandbox.remove(target.info.name)
+                    default: open = (target, target.folder)
+                    }
+                    if open == nil { list = try mine() }
+                }
+                reply["list"] = list.map { s -> [String: Any] in
+                    ["name": s.info.name, "agent": s.info.agent ?? "", "status": s.info.status ?? "",
+                     "sessionID": s.sessionID?.uuidString ?? ""]
+                }
+            } catch {
+                reply["error"] = error.localizedDescription
+            }
+            let message = reply, target = open
+            let loader = target == nil ? nil : Sandbox.bridgeLoader(tlyPath: selfPath)
+            guard let self else { return }
+            self.queue.async {
+                guard let target else { return self.sendJSON(message) }
+                // No session shows this sandbox (it was deleted, or the sandbox was made by hand): a new one.
+                guard target.box.sessionID == nil else {
+                    return self.sendJSON(["type": "started", "error": "this sandbox already has a session"])
+                }
+                let name = target.box.info.name
+                self.create(id: UUID(), command: Sandbox.reopenCommand(name: name, bridgeTly: loader), cwd: target.cwd,
+                            cols: cols, rows: rows, sandbox: name, title: Self.title(agent: target.box.info.agent) ?? name)
+            }
+        }
+    }
+
     /// Bridge-made requests use negative ids so their replies are not forwarded to the page.
     private var nextInternalID = -1
     private var pendingCreates: [Int: UUID] = [:]
 
-    private func create(id: UUID, command: String, cwd: String, cols: Int, rows: Int) {
+    private func create(id: UUID, command: String, cwd: String, cols: Int, rows: Int, sandbox: String? = nil, title: String? = nil) {
         var m = Message(type: "create", reqID: nextInternalID, id: id)
         m.command = command
         m.cwd = cwd
+        m.sandbox = sandbox
+        m.title = title
         m.cols = max(2, min(cols, 1000))
         m.rows = max(1, min(rows, 1000))
         pendingCreates[nextInternalID] = id
@@ -587,6 +685,37 @@ private extension URL {
     var hostPort: String? {
         guard let host else { return nil }
         return port.map { "\(host):\($0)" } ?? host
+    }
+}
+
+/// A sandbox of a project: its workspace is the project's folder or the worktree of one of its saved
+/// sessions. Others (made by hand somewhere else) are not Terminaly's to show.
+struct ProjectSandbox {
+    var info: Sandbox.Info
+    /// Where a new session for it starts: the folder of the project it matched.
+    var folder: String
+    /// The saved session that shows it or, when the app has not saved it yet, a session the daemon has.
+    var sessionID: UUID?
+
+    /// Runs sbx and asks the daemon: not on the main thread or a serial queue.
+    static func list(in projectID: UUID) throws -> [ProjectSandbox] {
+        let state = AppStateFile.load()
+        guard let project = state.project(projectID) else { throw Sandbox.Failure(message: "unknown project") }
+        let boxes = try Sandbox.list()
+        var owner: [String: (project: UUID, folder: String)] = [:]
+        for p in state.projects ?? [] { if let path = p.path { owner[Sandbox.canonical(path)] = (p.id, path) } }
+        for s in state.sessions ?? [] {
+            if let path = s.worktreePath, let pid = s.projectID { owner[Sandbox.canonical(path)] = (pid, path) }
+        }
+        let live = (try? SyncConnection(fd: DaemonLauncher.connect(tlyPath: selfPath)).request(Message(type: "list")).sessions) ?? nil
+        return boxes.compactMap { info in
+            let saved = state.sessions?.first { $0.sandbox == info.name && $0.archived != true }
+            let match = info.workspaces.compactMap { owner[Sandbox.canonical($0)] }.first
+            guard (match?.project ?? saved?.projectID) == projectID else { return nil }
+            let running = (live ?? []).filter { $0.sandbox == info.name }.sorted { $0.running && !$1.running }.first
+            return ProjectSandbox(info: info, folder: match?.folder ?? project.path ?? NSHomeDirectory(),
+                                  sessionID: saved?.id ?? running?.id)
+        }
     }
 }
 

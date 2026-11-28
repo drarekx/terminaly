@@ -288,6 +288,25 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .row { min-height: 48px; }
 }
 
+/* Docker sandboxes (only where sbx is installed). */
+.dialog { border: 0; padding: 0; background: none; color: inherit; max-width: calc(100vw - 32px); }
+.dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.dialog .login-card p { text-align: left; }
+.dialog .login-card h1 { text-align: left; }
+.dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.login-card.wide { width: min(560px, 100%); }
+.changes-body { max-height: min(50vh, 420px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.changes-note { color: var(--text-3) !important; font-size: 12px; }
+.badge {
+  display: inline-block; vertical-align: 1px; padding: 0 5px; border-radius: 4px;
+  background: var(--hover); color: var(--text-3); font: 600 10px/15px var(--sans); letter-spacing: 0.02em;
+}
+.sandbox-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.sandbox-row .row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sandbox-row .row-title { font: 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sandbox-row button { flex: none; height: 28px; padding: 0 10px; font-size: 12px; align-self: center; }
+.secondary.danger { color: var(--danger); }
+
 /* Help (help.js builds the dialog). */
 .help-dialog {
   border: 0; padding: 0; background: none; color: inherit;

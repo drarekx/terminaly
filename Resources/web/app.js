@@ -38,6 +38,12 @@
       mcpRestart: "Restart to apply", mcpNote: "Applies when the session restarts.", mcpNoteStopped: "Applies the next time the session starts.",
       mcpUser: "All projects", mcpLocal: "This project", mcpPlugin: "Plugin {name}", on: "On", off: "Off",
       mcpBusy: "Claude Code is using its settings file. Try again.", mcpFailed: "Could not change the server.",
+      sandbox: "sandbox", sandboxes: "Sandboxes…", sandboxesTitle: "Sandboxes · {name}", inSandbox: "{agent} in a sandbox",
+      sandboxNone: "No sandboxes in this project. Create one with + → “in a sandbox”.",
+      sandboxFailed: "Could not reach the sandboxes", sbRunning: "Running", sbStopped: "Stopped",
+      sandboxSession: "session: {title}", sandboxNoSession: "no session", sbDelete: "Delete", close: "Close",
+      projectActions: "Project actions",
+      confirmSandboxRemove: "Delete the sandbox “{name}”? Everything inside it that is not in the project folder is lost.",
     },
     es: {
       loginHelp: "Pega el token de acceso de Terminaly → Ajustes → Web de tu Mac.",
@@ -64,6 +70,12 @@
       mcpRestart: "Reiniciar para aplicar", mcpNote: "Se aplica al reiniciar la sesión.", mcpNoteStopped: "Se aplica la próxima vez que arranque la sesión.",
       mcpUser: "Todos los proyectos", mcpLocal: "Este proyecto", mcpPlugin: "Plugin {name}", on: "Activado", off: "Desactivado",
       mcpBusy: "Claude Code está usando su archivo de ajustes. Inténtalo de nuevo.", mcpFailed: "No se ha podido cambiar el servidor.",
+      sandbox: "sandbox", sandboxes: "Sandboxes…", sandboxesTitle: "Sandboxes · {name}", inSandbox: "{agent} en un sandbox",
+      sandboxNone: "No hay sandboxes en este proyecto. Crea uno con + → «en un sandbox».",
+      sandboxFailed: "No se ha podido consultar los sandboxes", sbRunning: "En marcha", sbStopped: "Detenido",
+      sandboxSession: "sesión: {title}", sandboxNoSession: "sin sesión", sbDelete: "Eliminar", close: "Cerrar",
+      projectActions: "Acciones del proyecto",
+      confirmSandboxRemove: "¿Eliminar el sandbox «{name}»? Se pierde todo lo que haya dentro y no esté en la carpeta del proyecto.",
     },
   };
   const lang = (navigator.languages || [navigator.language]).some((l) => /^(es|ca|gl|eu)\b/i.test(l)) ? "es" : "en";
@@ -317,6 +329,9 @@
       case "mcp":
         onMCP(msg);
         break;
+      case "sandboxes":
+        onSandboxes(msg);
+        break;
     }
   }
 
@@ -395,6 +410,9 @@
       cwd: info?.cwd || "",
       resumable: !!meta?.resumable,
       pinned: !!meta?.pinned,
+      // The Docker sandbox it runs in: starting it again goes back into that one. The daemon knows
+      // before the app has saved it.
+      sandbox: meta?.sandbox || info?.sandbox || null,
       createdAt: meta?.createdAt ?? info?.createdAt ?? 0,
     };
   }
@@ -591,6 +609,22 @@
         add.onclick = (ev) => { ev.stopPropagation(); openPresetMenu(add, g); };
         head.append(add);
       }
+      if (g.id && catalog.sbx) {
+        // Projects themselves are managed in the app; here only what the app has no place for yet.
+        const actions = () => [{ label: t("sandboxes"), run: () => openSandboxes(g) }];
+        // A button too: a touch screen has no right click.
+        const more = el("button", "icon-btn");
+        more.innerHTML = moreIcon;
+        more.setAttribute("aria-label", `${t("projectActions")}: ${g.name}`);
+        more.title = t("projectActions");
+        more.setAttribute("aria-haspopup", "menu");
+        more.onclick = (ev) => { ev.stopPropagation(); showMenu(`g:${g.id}`, g.name, actions(), more); };
+        head.append(more);
+        head.oncontextmenu = (ev) => {
+          ev.preventDefault();
+          showMenu(`g:${g.id}`, g.name, actions(), { x: ev.clientX, y: ev.clientY });
+        };
+      }
       list.append(head);
       if (folded) continue;
       // Pinned first (as in the app; workers only among their siblings), then running, then stopped; each by creation.
@@ -641,7 +675,13 @@
     const dot = el("span", "dot");
     dot.dataset.status = v.running ? v.status : "exited";
     const text = el("span", "row-text");
-    text.append(el("span", "row-title", v.title));
+    const title = el("span", "row-title", v.title);
+    if (v.sandbox) {
+      const badge = el("span", "badge", t("sandbox"));
+      badge.title = v.sandbox;
+      title.append(" ", badge);
+    }
+    text.append(title);
     const sub = el("span", "row-sub", v.activity ? `${t(v.status)} · ${v.activity}` : t(v.status));
     if (v.activity) sub.title = v.activity;
     sub.dataset.status = v.status;
@@ -789,10 +829,71 @@
   }
 
   function openPresetMenu(anchor, group) {
-    showMenu(`p:${group.id}`, `${t("newIn")} ${group.name}`,
-      catalog.presets.map((p) => ({ label: p.label || t("shell"), detail: p.command, run: () => newSession(group.id, p.id) })),
-      anchor);
+    const items = catalog.presets.map((p) => ({ label: p.label || t("shell"), detail: p.command, run: () => newSession(group.id, p.id) }));
+    if (catalog.sbx) {
+      items.push("-");
+      for (const agent of ["claude", "codex"]) {
+        const name = agent[0].toUpperCase() + agent.slice(1);
+        items.push({ label: t("inSandbox", { agent: name }), run: () => command({ type: "new", projectID: group.id, sandbox: agent, ...gridSize() }) });
+      }
+    }
+    showMenu(`p:${group.id}`, `${t("newIn")} ${group.name}`, items, anchor);
   }
+
+  // MARK: Sandboxes
+
+  let sandboxesFor = null;
+
+  function openSandboxes(group) {
+    sandboxesFor = group.id;
+    $("sandboxes-title").textContent = t("sandboxesTitle", { name: group.name });
+    $("sandboxes-body").replaceChildren(el("p", "changes-note", t("mcpLoading")));
+    $("sandboxes-dialog").showModal();
+    command({ type: "sandboxes", projectID: group.id });
+  }
+
+  function onSandboxes(msg) {
+    if (!$("sandboxes-dialog").open || (msg.projectID && msg.projectID !== sandboxesFor)) return;
+    const body = $("sandboxes-body");
+    body.replaceChildren();
+    if (msg.error) body.append(el("p", "error", `${t("sandboxFailed")}: ${msg.error}`));
+    if (!msg.list) return;
+    if (!msg.list.length) body.append(el("p", "changes-note", t("sandboxNone")));
+    for (const s of msg.list) {
+      const running = s.status === "running";
+      const item = el("div", "sandbox-row");
+      const dot = el("span", "dot");
+      dot.dataset.status = running ? "idle" : "exited";
+      const text = el("span", "row-text");
+      text.append(el("span", "row-title", s.name));
+      const session = s.sessionID && known(s.sessionID) ? t("sandboxSession", { title: view(s.sessionID).title }) : t("sandboxNoSession");
+      const state = running ? t("sbRunning") : s.status === "stopped" ? t("sbStopped") : s.status;
+      text.append(el("span", "row-sub", [state, s.agent, session].filter(Boolean).join(" · ")));
+      const act = (type) => {
+        body.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+        command({ type, projectID: sandboxesFor, name: s.name, ...gridSize() });
+      };
+      const open = el("button", "primary compact", t("open"));
+      open.onclick = () => {
+        $("sandboxes-dialog").close();
+        // Its session if it has one; otherwise the bridge makes one that goes into the sandbox.
+        if (s.sessionID && known(s.sessionID)) {
+          select(s.sessionID);
+          if (!isRunning(s.sessionID)) start(s.sessionID, false);
+        } else {
+          command({ type: "sandboxOpen", projectID: sandboxesFor, name: s.name, ...gridSize() });
+        }
+      };
+      const stopBtn = el("button", "secondary compact", t("stop"));
+      stopBtn.hidden = !running;
+      stopBtn.onclick = () => act("sandboxStop");
+      const remove = el("button", "secondary compact danger", t("sbDelete"));
+      remove.onclick = () => { if (confirm(t("confirmSandboxRemove", { name: s.name }))) act("sandboxRemove"); };
+      item.append(dot, text, open, stopBtn, remove);
+      body.append(item);
+    }
+  }
+  $("sandboxes-close").onclick = () => $("sandboxes-dialog").close();
 
   function closeMenu() {
     $("menu").hidden = true;
