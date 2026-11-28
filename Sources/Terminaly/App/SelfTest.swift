@@ -29,6 +29,7 @@ enum SelfTest {
         if !filterChecks() { return finish(false, "sidebar filter") }
         if !broadcastChecks() { return finish(false, "broadcast mentions") }
         if !mcpChecks() { return finish(false, "mcp servers") }
+        if !helpChecks() { return finish(false, "help") }
         if !changesChecks() { return finish(false, "show changes") }
         if !toolActivityChecks() { return finish(false, "tool activity") }
         if !pinAndClearChecks() { return finish(false, "pinned order / clear context") }
@@ -577,6 +578,37 @@ enum SelfTest {
         ]
         print("0 pinned order / clear: \(checks.map { $0 ? "ok" : "FAIL" })")
         return !checks.contains(false)
+    }
+
+    /// The help has the same pages, in the same shape, in both languages, and its text parses.
+    private static func helpChecks() -> Bool {
+        let en = HelpContent.topics(spanish: false), es = HelpContent.topics(spanish: true)
+        func shape(_ t: HelpTopic) -> [String] {
+            [t.id, t.icon] + t.blocks.map { block -> String in
+                switch block {
+                case .heading: "h"
+                case .text: "t"
+                case .bullets(let items): "b\(items.count)"
+                case .keys(let rows): "k\(rows.count)"
+                case .code(let code): "c\(code.split(separator: "\n", omittingEmptySubsequences: false).count)"
+                case .note: "n"
+                }
+            }
+        }
+        var ok = !en.isEmpty && en.map(shape) == es.map(shape) && Set(en.map(\.id)).count == en.count
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        for topic in en + es {
+            for block in topic.blocks {
+                if case .keys(let rows) = block, rows.contains(where: { $0.count != 2 }) { ok = false }
+                if (try? AttributedString(markdown: block.plainText, options: options)) == nil { ok = false }
+            }
+        }
+        ok = ok && HelpContent.search("mcp memoria", in: es).contains { $0.id == "mcp" }
+            && HelpContent.search("SWARM worktree", in: en).contains { $0.id == "swarm" }
+            && HelpContent.search("zzzz", in: en).isEmpty
+            && HelpContent.search("  ", in: en).count == en.count
+        print("0 help: \(ok ? "ok" : "FAIL")")
+        return ok
     }
 
     /// MCP switches against a made-up Claude Code config: never the real `~/.claude.json`.

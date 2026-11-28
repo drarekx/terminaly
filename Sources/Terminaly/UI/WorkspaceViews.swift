@@ -72,6 +72,7 @@ struct WorkspaceTitle: View {
 struct SidebarFooter: View {
     @Environment(AppStore.self) var store
     @Namespace var selection
+    @Environment(\.openWindow) var openWindow
 
     var body: some View {
         VStack(spacing: 2) {
@@ -107,6 +108,12 @@ struct SidebarFooter: View {
             .buttonStyle(IconButtonStyle())
             .help("New Workspace (⇧⌘N)")
             .accessibilityLabel("New Workspace")
+            Button { openWindow(id: HelpView.windowID) } label: {
+                Image(systemName: "questionmark.circle")
+            }
+            .buttonStyle(IconButtonStyle())
+            .help("Help (⌘?)")
+            .accessibilityLabel("Help")
             SettingsLink { Image(systemName: "gearshape") }
                 .buttonStyle(IconButtonStyle())
                 .help("Settings (⌘,)")

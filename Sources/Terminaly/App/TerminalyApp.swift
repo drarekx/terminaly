@@ -16,6 +16,12 @@ struct TerminalyApp: App {
         .windowStyle(.hiddenTitleBar)
         .commands { AppCommands(store: store) }
 
+        Window("Terminaly Help", id: HelpView.windowID) {
+            HelpView()
+                .environment(store)
+        }
+        .defaultSize(width: 860, height: 620)
+
         Settings {
             SettingsView()
                 .environment(store)
@@ -27,6 +33,7 @@ struct TerminalyApp: App {
 struct AppCommands: Commands {
     let store: AppStore
     @Environment(\.openURL) private var openURL
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
@@ -35,6 +42,9 @@ struct AppCommands: Commands {
             Button("Buy Me a Coffee ☕") { openURL(Links.buyMeACoffee) }
         }
         CommandGroup(replacing: .help) {
+            Button("Terminaly Help") { openWindow(id: HelpView.windowID) }
+                .keyboardShortcut("?")
+            Divider()
             Button("Terminaly on GitHub") { openURL(Links.repository) }
             Button("Buy Me a Coffee ☕") { openURL(Links.buyMeACoffee) }
         }

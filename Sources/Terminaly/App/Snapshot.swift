@@ -102,6 +102,7 @@ enum Snapshot {
                 BroadcastState.shared.isPresented = false
             }
             renderMenus(to: url.appendingPathComponent("menus.png"))
+            if let topic = env["TERMINALY_SNAPSHOT_HELP"] { renderHelp(topic: topic, to: url.appendingPathComponent("help.png")) }
             if env["TERMINALY_SNAPSHOT_MENUBAR"] != nil { MenuBarItem.renderPreview(to: url.appendingPathComponent("menubar.png")) }
             if env["TERMINALY_SETTINGS_TAB"] != nil {
                 // The app menu's "Settings…" (⌘,) item opens the SwiftUI Settings scene.
@@ -171,6 +172,20 @@ enum Snapshot {
            let rep = NSBitmapImageRep(data: tiff) {
             try? rep.representation(using: .png, properties: [:])?.write(to: url)
         }
+    }
+
+    /// The help window is a scene of its own; here its view is drawn offscreen at a fixed size.
+    private static func renderHelp(topic: String, to url: URL) {
+        let size = NSSize(width: 860, height: 1400)
+        let host = NSHostingView(rootView: HelpView(initialTopic: topic).environment(AppStore.shared))
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
 
     private static func capture(to url: URL) {
