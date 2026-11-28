@@ -13,6 +13,9 @@ tly — Terminaly session host
           [--prompt TEXT]            first prompt, passed to CMD as its argument
           [--worktree BRANCH]        run in a git worktree of the repository in DIR, on BRANCH
           [--no-parent]              don't make it a worker of the session this runs in
+          [--sandbox] [--agent claude|codex] [--name NAME] [--memory SIZE] [--cpus N]
+                                     run the agent in a Docker sandbox (sbx) whose workspace is DIR;
+                                     the sandbox is named after the folder unless --name is given
   tly send <id> <text...> [--enter]  type text into a session
   tly ask <id> <text...> [--timeout S] [--json]
                                      send a prompt, wait for the turn to finish and print the answer
@@ -26,6 +29,12 @@ tly — Terminaly session host
   tly kill <id> [--tree]             hang up a session (and its workers)
   tly rm <id> [--tree]               kill and forget a session (and its workers)
   tly shutdown                       stop the host and all sessions
+  tly sandbox [ls | stop <name> | rm <name>]
+                                     Docker sandboxes (sbx) and the session that shows each one
+  tly sandbox bridge [status | install | remove]
+                                     register tly in sbx so sandboxes report the agent's status
+  tly sbx-bridge [name] | sbx-load <name>
+                                     the MCP server sbx runs for that, and its loader (not for people)
 
 <id> may be any unique prefix of the session UUID.
 A session started from inside another one (TERMINALY_SESSION_ID) becomes its worker.
@@ -143,6 +152,8 @@ case "ls":
 case "new":
     let cwd = option("--cwd") ?? FileManager.default.currentDirectoryPath
     let command = option("--command") ?? ""
+    let sandboxed = flag("--sandbox")
+    let agent = option("--agent"), sandboxName = option("--name"), memory = option("--memory"), cpus = option("--cpus")
     let json = flag("--json")
     let prompt = option("--prompt")
     let worktree = option("--worktree")
@@ -153,6 +164,18 @@ case "new":
     m.title = option("--title")
     m.prompt = prompt
     if !noParent { m.parent = ProcessInfo.processInfo.environment["TERMINALY_SESSION_ID"].flatMap(UUID.init(uuidString:)) }
+    if sandboxed {
+        guard Sandbox.available else { fail("--sandbox needs sbx (Docker Sandboxes) on this machine") }
+        guard command.isEmpty else { fail("--sandbox runs an agent: use --agent, not --command") }
+        // Whether sbx hands extra arguments to the agent is not settled yet.
+        guard prompt == nil else { fail("--prompt is not supported with --sandbox yet") }
+        guard Sandbox.agents.contains(agent ?? "claude") else { fail("--agent must be one of: \(Sandbox.agents.joined(separator: ", "))") }
+        if let sandboxName, !Sandbox.isValidName(sandboxName) {
+            fail("invalid sandbox name \(sandboxName): lowercase letters, digits and hyphens, not an agent's name")
+        }
+    } else if agent != nil || sandboxName != nil || memory != nil || cpus != nil {
+        fail("--agent, --name, --memory and --cpus go with --sandbox")
+    }
     if let prompt, command.isEmpty || prompt.isEmpty { fail("--prompt needs --command and some text") }
     if let worktree {
         let branch = Git.sanitizeBranch(worktree)
@@ -167,6 +190,17 @@ case "new":
         } catch {
             fail("worktree: \(error.localizedDescription)")
         }
+    }
+    if sandboxed {
+        // The host keeps the sandbox's name and lists it: that is how the app adopting the session
+        // (no state.json here) and `tly sbx-bridge` learn which sandbox it shows.
+        let id = UUID()
+        let name = sandboxName ?? Sandbox.defaultName(folder: m.projectPath ?? m.cwd!, session: id)
+        guard Sandbox.isValidName(name) else { fail("invalid sandbox name \(name)") }
+        m.id = id
+        m.sandbox = name
+        m.command = Sandbox.createCommand(name: name, agent: agent ?? "claude", memory: memory, cpus: cpus,
+                                          bridgeTly: Sandbox.bridgeLoader(tlyPath: selfPath))
     }
     let conn = connection()
     m.cols = 120
@@ -297,6 +331,27 @@ case "attach":
     let s = resolve(conn, args.first)
     AttachSession(conn: conn, session: s.id).run()
 
+case "sandbox":
+    sandboxCommand(args)
+
+case "sbx-bridge":
+    SandboxBridge.run(sandbox: args.first)
+
+case "sbx-load":
+    // Run in the background by a sandbox session: the sandbox takes a while to be up.
+    guard let name = args.first, Sandbox.isValidName(name) else { fail("usage: tly sbx-load <sandbox>") }
+    for attempt in 1...30 {
+        sleep(3)
+        do {
+            try Sandbox.loadBridge(into: name)
+            SandboxBridge.log("loaded into \(name) (attempt \(attempt))")
+            exit(0)
+        } catch {
+            if attempt == 30 { SandboxBridge.log("could not load into \(name): \(error.localizedDescription)") }
+        }
+    }
+    exit(1)
+
 case "shutdown":
     guard let fd = try? UnixSocket.connect(TerminalyPaths.socket) else {
         print("not running")
@@ -309,4 +364,55 @@ case "-h", "--help", "help":
 
 default:
     fail("unknown command \(cmd)\n\n\(usage)")
+}
+
+/// `tly sandbox ...`. Runs sbx, so it blocks: fine in the CLI.
+func sandboxCommand(_ args: [String]) {
+    guard Sandbox.available else { fail("sandboxes need sbx (Docker Sandboxes) on this machine") }
+    do {
+        switch args.first ?? "ls" {
+        case "ls":
+            let all = try Sandbox.list()
+            // The sessions that show them, from a host that is already running: never start one for this.
+            var shownBy: [String: UUID] = [:]
+            if let fd = try? UnixSocket.connect(TerminalyPaths.socket) {
+                let live = (try? SyncConnection(fd: fd).request(Message(type: "list")))?.sessions ?? []
+                for s in live where s.running { if let box = s.sandbox { shownBy[box] = s.id } }
+            }
+            if all.isEmpty { print("no sandboxes") }
+            for box in all {
+                let session = shownBy[box.name].map { "  session \(short($0))" } ?? ""
+                print("\(box.name.padding(toLength: 28, withPad: " ", startingAt: 0))  \((box.status ?? "?").padding(toLength: 8, withPad: " ", startingAt: 0))  \((box.agent ?? "").padding(toLength: 7, withPad: " ", startingAt: 0))\(session)")
+            }
+        case "stop", "rm":
+            guard args.count > 1 else { fail("usage: tly sandbox \(args[0]) <name>") }
+            guard try Sandbox.list().contains(where: { $0.name == args[1] }) else { fail("no sandbox \(args[1])") }
+            if args[0] == "stop" { try Sandbox.stop(args[1]) } else { try Sandbox.remove(args[1]) }
+        case "bridge":
+            var config = DaemonConfig.load()
+            switch args.dropFirst().first ?? "status" {
+            case "install":
+                if !(try Sandbox.bridgeRegistered()) { try Sandbox.addBridge(executable: selfPath) }
+                print("Sandbox sessions started from now on report the agent's status.")
+                print("One already running: sbx mcp load \(Sandbox.bridgeName) --sandbox <name>")
+            case "remove":
+                try Sandbox.removeBridge()
+            case "status":
+                break
+            default:
+                fail("usage: tly sandbox bridge [status | install | remove]")
+            }
+            // What sbx says, not a note of ours: it may have been registered or removed by hand.
+            let registered = try Sandbox.bridgeRegistered()
+            if (config.sandboxBridge == true) != registered {
+                config.sandboxBridge = registered ? true : nil
+                try config.save()
+            }
+            print("bridge: \(registered ? "installed" : "not installed")  log: \(SandboxBridge.logURL.path)")
+        default:
+            fail("usage: tly sandbox [ls | stop <name> | rm <name> | bridge [status | install | remove]]")
+        }
+    } catch {
+        fail("sbx: \(error.localizedDescription)")
+    }
 }
