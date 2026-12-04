@@ -378,3 +378,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .help-keys dt { white-space: pre-wrap; }
   .help-keys dd { margin-bottom: 8px; }
 }
+
+/* Installed on the home screen: no browser bars, so the page reaches under the status bar and the home indicator. */
+@media (display-mode: standalone) {
+  .sidebar { padding-top: env(safe-area-inset-top); }
+  .sidebar-foot { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .login { padding-top: calc(16px + env(safe-area-inset-top)); }
+}
+@media (display-mode: standalone) and (min-width: 721px) {
+  .main { padding-top: env(safe-area-inset-top); }
+}

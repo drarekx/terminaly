@@ -41,6 +41,7 @@
       { id: "sessions", title: "Working with sessions", blocks: [
         { h: "The terminal" },
         { p: "It is the agent's real terminal: type as you would on the machine. On a phone, the bar under it gives the keys the keyboard lacks: Esc, Tab, arrows, Ctrl‑C and Enter." },
+        { p: "To keep it as an app on an iPhone or iPad: open this page in Safari, **Share → Add to Home Screen**. It opens full screen, without the browser bars, and asks for the access token once more the first time: a home screen app keeps its own data. Drag a finger over the terminal to scroll back." },
         { h: "Permissions" },
         { p: "When an agent asks for permission, a bar appears under the terminal with **Allow** and **Deny**. Allow accepts the option the agent has marked; Deny sends Esc. You can also answer in the terminal itself." },
         { h: "The session menu" },
@@ -232,6 +233,7 @@
       { id: "sessions", title: "Trabajar con sesiones", blocks: [
         { h: "El terminal" },
         { p: "Es el terminal real del agente: escribe como lo harías en la máquina. En el móvil, la barra de debajo da las teclas que le faltan al teclado: Esc, Tab, flechas, Ctrl‑C y Enter." },
+        { p: "Para tenerla como app en un iPhone o iPad: abre esta página en Safari, **Compartir → Añadir a pantalla de inicio**. Se abre a pantalla completa, sin las barras del navegador, y la primera vez vuelve a pedir el token de acceso: una app de la pantalla de inicio guarda sus propios datos. Arrastra el dedo sobre el terminal para ver lo anterior." },
         { h: "Permisos" },
         { p: "Cuando un agente pide permiso, sale una barra bajo el terminal con **Permitir** y **Denegar**. Permitir acepta la opción que el agente tiene marcada; Denegar envía Esc. También puedes responder en el propio terminal." },
         { h: "El menú de la sesión" },

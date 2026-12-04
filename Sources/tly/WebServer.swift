@@ -27,6 +27,11 @@ final class WebServer {
         "/xterm.css": ("xterm.css", "text/css; charset=utf-8"),
         "/addon-fit.js": ("addon-fit.js", "text/javascript; charset=utf-8"),
         "/icon.svg": ("icon.svg", "image/svg+xml"),
+        // Home screen install (iOS "Add to Home Screen", Android).
+        "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+        "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+        "/icon-192.png": ("icon-192.png", "image/png"),
+        "/icon-512.png": ("icon-512.png", "image/png"),
     ]
 
     /// Daemon requests a browser may send. `kill` ends the process but keeps the session (it can be started
