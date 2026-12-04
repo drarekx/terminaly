@@ -95,10 +95,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border: 1px solid var(--hairline); border-radius: 7px;
   font: 13px var(--sans);
 }
-.sessions { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
+.sessions { position: relative; flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
 .group {
   display: flex; align-items: center; gap: 2px;
   padding: 8px 2px 2px 0;
+}
+/* Held to be moved: no text selection or link callout under the finger. */
+.group, .group-toggle { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.group.dragging { opacity: 0.45; }
+.drop-line {
+  position: absolute; left: 8px; right: 8px; height: 2px; margin-top: 3px;
+  border-radius: 1px; background: var(--accent); pointer-events: none;
 }
 .group-toggle {
   flex: 1; min-width: 0; height: 28px;

@@ -139,6 +139,18 @@
   let retryTimer = null;
   let catalogTimer = null;
   // Project groups folded on this browser (project id, or "cwd:<folder>" for folders without a project).
+  // The order of the projects in this browser (dragged by their name), like `collapsed`.
+  let projectOrder = (() => { try { return JSON.parse(store.get("projectOrder") || "[]"); } catch { return []; } })();
+  const byProjectOrder = (keys) => {
+    const at = (k) => { const i = projectOrder.indexOf(k); return i < 0 ? Infinity : i; };
+    return keys.map((k, i) => [k, i]).sort((a, b) => (at(a[0]) - at(b[0])) || (a[1] - b[1])).map((p) => p[0]);
+  };
+  const groupKey = (g) => g.id || `cwd:${g.items[0]?.cwd || g.name}`;
+  let allGroupKeys = [];
+  let drag = null;          // the project being moved
+  let renderPending = false;
+  let dragEndedAt = 0;
+
   const collapsed = new Set((() => { try { return JSON.parse(store.get("collapsed") || "[]"); } catch { return []; } })());
   // Restart of a running session: stop it, then start it once the daemon reports the exit.
   const restartAfterExit = new Map(); // id → resume?
@@ -208,6 +220,28 @@
 
   // On phones the on-screen keyboard would cover the agent's last lines, where its prompt is.
   const focusTerminal = () => { if (!matchMedia("(pointer: coarse)").matches) term.focus(); };
+
+  // xterm drops touches while the program tracks the mouse, and has no history to scroll on the
+  // alternate screen: full-screen agents do both, so a finger could not scroll their conversation.
+  // There a drag becomes wheel events, which xterm reports to the program.
+  let touchY = null;
+  const touchScrolls = () => !foreignSize
+    && (term.modes.mouseTrackingMode !== "none" || term.buffer.active.type === "alternate");
+  $("terminal").addEventListener("touchstart", (e) => {
+    touchY = e.touches.length === 1 && touchScrolls() ? e.touches[0].clientY : null;
+  }, { passive: true });
+  $("terminal").addEventListener("touchmove", (e) => {
+    if (touchY === null || e.touches.length !== 1 || !term.element) return;
+    const t = e.touches[0];
+    const deltaY = touchY - t.clientY;
+    touchY = t.clientY;
+    e.preventDefault();
+    if (deltaY) term.element.dispatchEvent(new WheelEvent("wheel", {
+      deltaY, deltaMode: 0, clientX: t.clientX, clientY: t.clientY, bubbles: true, cancelable: true,
+    }));
+  }, { passive: false });
+  $("terminal").addEventListener("touchend", () => { touchY = null; }, { passive: true });
+  $("terminal").addEventListener("touchcancel", () => { touchY = null; }, { passive: true });
 
   term.onData((d) => { reclaimSize(); sendInput(encoder.encode(d)); });
   term.onBinary((d) => sendInput(Uint8Array.from(d, (c) => c.charCodeAt(0) & 0xff)));
@@ -545,7 +579,92 @@
     sel.parentElement.hidden = catalog.workspaces.length < 2;
   }
 
+  // MARK: Reordering projects
+
+  // Mouse: drag the name. Touch: hold it, then drag (a plain drag scrolls the list).
+  function armReorder(head, toggle, key) {
+    toggle.addEventListener("pointerdown", (ev) => {
+      if (ev.button || drag) return;
+      const touch = ev.pointerType !== "mouse";
+      let timer = null, started = false;
+      const start = () => {
+        started = true;
+        const line = el("div", "drop-line");
+        $("sessions").append(line);
+        head.classList.add("dragging");
+        drag = { head, key, line, index: -1 };
+        if (touch && navigator.vibrate) navigator.vibrate(10);
+        dragTo(ev.clientY);
+      };
+      const cleanup = () => {
+        clearTimeout(timer);
+        document.removeEventListener("pointermove", move);
+        document.removeEventListener("pointerup", end);
+        document.removeEventListener("pointercancel", end);
+      };
+      const move = (e) => {
+        if (e.pointerId !== ev.pointerId) return;
+        if (!started) {
+          if (Math.hypot(e.clientX - ev.clientX, e.clientY - ev.clientY) <= 8) return;
+          if (touch) { cleanup(); return; }
+          start();
+        }
+        dragTo(e.clientY);
+      };
+      const end = (e) => {
+        if (e.pointerId !== ev.pointerId) return;
+        cleanup();
+        if (started) endDrag(e.type === "pointerup");
+      };
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", end);
+      document.addEventListener("pointercancel", end);
+      if (touch) timer = setTimeout(start, 350);
+    });
+  }
+
+  function dragTo(y) {
+    const list = $("sessions");
+    const box = list.getBoundingClientRect();
+    if (y < box.top + 40) list.scrollTop -= 14;
+    else if (y > box.bottom - 40) list.scrollTop += 14;
+    const others = [...list.querySelectorAll(".group")].filter((h) => h !== drag.head);
+    const mid = (h) => { const r = h.getBoundingClientRect(); return r.top + r.height / 2; };
+    drag.index = others.filter((h) => mid(h) < y).length;
+    const last = drag.line.previousElementSibling;
+    const top = drag.index < others.length ? others[drag.index].offsetTop : last.offsetTop + last.offsetHeight;
+    drag.line.style.top = `${top}px`;
+  }
+
+  function endDrag(commit) {
+    const { head, key, line, index } = drag;
+    const shown = [...$("sessions").querySelectorAll(".group")].map((h) => h.dataset.key);
+    line.remove();
+    head.classList.remove("dragging");
+    drag = null;
+    dragEndedAt = Date.now();
+    if (commit && index >= 0) {
+      const moved = shown.filter((k) => k !== key);
+      moved.splice(index, 0, key);
+      // Projects hidden by the workspace filter keep their places.
+      const visible = new Set(shown);
+      let i = 0;
+      projectOrder = allGroupKeys.map((k) => (visible.has(k) ? moved[i++] : k));
+      store.set("projectOrder", JSON.stringify(projectOrder));
+    }
+    renderPending = false;
+    render();
+  }
+
+  // Once a project is held, the finger moves it instead of scrolling the list.
+  $("sessions").addEventListener("touchmove", (e) => { if (drag) e.preventDefault(); }, { passive: false });
+  $("sessions").addEventListener("contextmenu", (e) => {
+    if (drag || Date.now() - dragEndedAt < 500) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+
   function render() {
+    // Redrawing would take the dragged header from under the finger.
+    if (drag) { renderPending = true; return; }
     renderWorkspaces();
     const list = $("sessions");
     list.replaceChildren();
@@ -560,21 +679,23 @@
       byProject.get(key).push(v);
     }
 
-    const groups = catalog.projects
-      .filter((p) => !workspace || p.workspaceID === workspace)
-      .map((p) => ({ id: p.id, name: p.name, items: byProject.get(p.id) || [] }));
+    let groups = catalog.projects
+      .map((p) => ({ id: p.id, name: p.name, workspaceID: p.workspaceID, items: byProject.get(p.id) || [] }));
     // Sessions started elsewhere whose folder is not a project yet.
-    if (!workspace) {
-      for (const [key, items] of byProject) {
-        if (key.startsWith("cwd:")) groups.push({ id: null, name: projectName(items[0]), items });
-      }
+    for (const [key, items] of byProject) {
+      if (key.startsWith("cwd:")) groups.push({ id: null, name: projectName(items[0]), items });
     }
+    const groupOf = new Map(groups.map((g) => [groupKey(g), g]));
+    allGroupKeys = byProjectOrder([...groupOf.keys()]);
+    groups = allGroupKeys.map((k) => groupOf.get(k))
+      .filter((g) => !workspace || (g.id && g.workspaceID === workspace));
 
     if (groups.length === 0) list.append(el("p", "none", t("noSessions")));
     for (const g of groups) {
-      const key = g.id || `cwd:${g.items[0]?.cwd || g.name}`;
+      const key = groupKey(g);
       const folded = collapsed.has(key);
       const head = el("div", "group");
+      head.dataset.key = key;
       const toggle = el("button", "group-toggle");
       toggle.setAttribute("aria-expanded", String(!folded));
       toggle.title = folded ? t("expand") : t("collapse");
@@ -595,11 +716,13 @@
         }
       }
       toggle.onclick = () => {
+        if (Date.now() - dragEndedAt < 400) return;  // the end of a drag, not a click
         if (folded) collapsed.delete(key); else collapsed.add(key);
         store.set("collapsed", JSON.stringify([...collapsed]));
         render();
       };
       head.append(toggle);
+      armReorder(head, toggle, key);
       if (g.id && catalog.presets.length) {
         const add = el("button", "icon-btn");
         add.innerHTML = plusIcon;

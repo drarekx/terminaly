@@ -18,7 +18,7 @@
         { h: "The list" },
         { ul: [
           "**Workspace** selector at the top: one workspace, or all of them.",
-          "**Projects** are folders. Click a project's name to fold it.",
+          "**Projects** are folders. Click a project's name to fold it. To reorder them, drag a name; on a touch screen, hold it first. The order is kept in this browser.",
           "**Sessions** sit under their project. Click one to open its terminal.",
           "**+** next to a project starts a new session there: pick the agent.",
         ] },
@@ -209,7 +209,7 @@
         { h: "La lista" },
         { ul: [
           "Selector de **espacio** arriba: un espacio, o todos.",
-          "Los **proyectos** son carpetas. Haz clic en el nombre de un proyecto para plegarlo.",
+          "Los **proyectos** son carpetas. Haz clic en el nombre de un proyecto para plegarlo. Para reordenarlos, arrastra un nombre; en una pantalla táctil, mantenlo pulsado antes. El orden se guarda en este navegador.",
           "Las **sesiones** van bajo su proyecto. Haz clic en una para abrir su terminal.",
           "El **+** junto a un proyecto arranca una sesión nueva ahí: elige el agente.",
         ] },
