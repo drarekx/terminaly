@@ -46,6 +46,17 @@ final class WebAccess {
         if config.enabled { restart() }
     }
 
+    /// The person's own password instead of the random token. False if it is too short to be safe.
+    @discardableResult
+    func setPassword(_ text: String) -> Bool {
+        guard let password = WebConfig.password(from: text) else { return false }
+        guard password != config.token else { return true }
+        config.token = password
+        save()
+        if config.enabled { restart() }
+        return true
+    }
+
     private func save() {
         do {
             try config.save()

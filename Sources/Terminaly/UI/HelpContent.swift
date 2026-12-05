@@ -273,7 +273,7 @@ enum HelpContent {
             .heading("Turn it on"),
             .bullets([
                 "**Settings → Web** and enable it.",
-                "Open the address shown there on the other device. It carries an access token; anyone with the link can use your sessions.",
+                "Open the address shown there on the other device. It carries an access token; anyone with the link can use your sessions. **Set Password…** replaces the token with a password of your own (12 characters or more), to keep in a password manager.",
             ]),
             .heading("What you can do there"),
             .bullets([
@@ -525,7 +525,7 @@ enum HelpContent {
             .heading("Activarlo"),
             .bullets([
                 "**Ajustes → Web** y actívalo.",
-                "Abre en el otro dispositivo la dirección que sale ahí. Lleva un token de acceso; quien tenga el enlace puede usar tus sesiones.",
+                "Abre en el otro dispositivo la dirección que sale ahí. Lleva un token de acceso; quien tenga el enlace puede usar tus sesiones. **Establecer contraseña…** cambia el token por una contraseña tuya (12 caracteres o más), para guardarla en un gestor de contraseñas.",
             ]),
             .heading("Qué puedes hacer ahí"),
             .bullets([

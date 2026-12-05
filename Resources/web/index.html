@@ -21,8 +21,10 @@
   <form id="login-form" class="login-card">
     <img src="icon.svg" alt="" width="48" height="48">
     <h1>Terminaly</h1>
-    <p data-i18n="loginHelp">Paste the access token from Terminaly → Settings → Web on your Mac.</p>
-    <input id="token" type="password" autocomplete="current-password" spellcheck="false" data-i18n-placeholder="tokenPlaceholder" placeholder="Access token" required>
+    <p data-i18n="loginHelp">Enter the access token or password from Terminaly → Settings → Web on your Mac.</p>
+    <!-- For password managers, which file a password under a user name. -->
+    <input type="text" name="username" autocomplete="username" value="terminaly" hidden>
+    <input id="token" name="password" type="password" autocomplete="current-password" spellcheck="false" data-i18n-placeholder="tokenPlaceholder" placeholder="Access token" required>
     <p id="login-error" class="error" hidden></p>
     <button type="submit" class="primary" data-i18n="connect">Connect</button>
   </form>

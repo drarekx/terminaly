@@ -23,6 +23,24 @@ public struct WebConfig: Codable, Equatable, Sendable {
         return bytes.map { String(format: "%02x", $0) }.joined()
     }
 
+    public static let minPasswordLength = 12
+
+    /// A password the person chose takes the token's place (so a password manager can hold it). The
+    /// page is plain HTTP and guessing is only slowed down, so short ones are refused. Nil if not usable.
+    public static func password(from text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (minPasswordLength...256).contains(trimmed.count),
+              !trimmed.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { return nil }
+        return trimmed
+    }
+
+    /// `token=…` for the link's fragment: a chosen password may hold characters a URL would mangle.
+    public var linkFragment: String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return "token=" + (token.addingPercentEncoding(withAllowedCharacters: allowed) ?? token)
+    }
+
     public static var url: URL { TerminalyPaths.stateDir.appendingPathComponent("web.json") }
     public static var pidURL: URL { TerminalyPaths.stateDir.appendingPathComponent("web.pid") }
     public static var logPath: String { TerminalyPaths.stateDir.appendingPathComponent("tly-web.log").path }

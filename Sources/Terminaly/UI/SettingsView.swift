@@ -408,6 +408,9 @@ private struct WebSettings: View {
     @State private var port = ""
     @State private var showToken = false
     @State private var copied: String?
+    @State private var settingPassword = false
+    @State private var password = ""
+    @State private var passwordRejected = false
 
     var body: some View {
         Form {
@@ -471,7 +474,7 @@ private struct WebSettings: View {
                     HStack {
                         if let first = addresses.first {
                             Button("Copy Link with Token") {
-                                copy("\(first)/#token=\(web.config.token)", key: "link")
+                                copy("\(first)/#\(web.config.linkFragment)", key: "link")
                             }
                             .buttonStyle(SecondaryButtonStyle(compact: true))
                             if copied == "link" {
@@ -479,8 +482,26 @@ private struct WebSettings: View {
                             }
                         }
                         Spacer()
+                        Button("Set Password…") {
+                            password = ""
+                            passwordRejected = false
+                            settingPassword.toggle()
+                        }
+                        .buttonStyle(SecondaryButtonStyle(compact: true))
                         Button("New Token") { web.regenerateToken() }
                             .buttonStyle(SecondaryButtonStyle(compact: true))
+                    }
+                    if settingPassword {
+                        HStack {
+                            SecureField("New password", text: $password)
+                                .textFieldStyle(.roundedBorder)
+                                .onSubmit(applyPassword)
+                            Button("Save", action: applyPassword)
+                                .buttonStyle(PrimaryButtonStyle(compact: true))
+                        }
+                        Text("At least 12 characters. It replaces the token and signs out every browser. Use one made for this, not one you use elsewhere: it is kept on this Mac as written and travels unencrypted.")
+                            .font(Theme.Font.caption)
+                            .foregroundStyle(passwordRejected ? Theme.removed : Theme.secondaryText)
                     }
                     Text("The link signs the browser in without typing the token. A new token signs out every browser.")
                         .font(Theme.Font.caption).foregroundStyle(Theme.secondaryText)
@@ -493,6 +514,13 @@ private struct WebSettings: View {
 
     private var addresses: [String] {
         (web.bonjourURL.map { [$0] } ?? []) + web.urls
+    }
+
+    private func applyPassword() {
+        passwordRejected = !web.setPassword(password)
+        guard !passwordRejected else { return }
+        password = ""
+        settingPassword = false
     }
 
     private func applyPort() {

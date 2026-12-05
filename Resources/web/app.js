@@ -14,11 +14,11 @@
 
   const strings = {
     en: {
-      loginHelp: "Paste the access token from Terminaly → Settings → Web on your Mac.",
-      tokenPlaceholder: "Access token", connect: "Connect", logout: "Sign out", help: "Help", sessions: "Sessions",
+      loginHelp: "Enter the access token or password from Terminaly → Settings → Web on your Mac.",
+      tokenPlaceholder: "Access token or password", connect: "Connect", logout: "Sign out", help: "Help", sessions: "Sessions",
       empty: "Pick a session.", noSessions: "No projects yet. Add one in Terminaly on the Mac.",
       permission: "Needs your permission", allow: "Allow", deny: "Deny", pause: "Pause", resume: "Resume",
-      badToken: "That token is not valid.", reconnecting: "Reconnecting…",
+      badToken: "That token or password is not valid.", reconnecting: "Reconnecting…",
       starting: "Starting", working: "Working", idle: "Ready", needsInput: "Needs input", paused: "Paused", exited: "Exited",
       stopped: "Stopped", shell: "Shell", workspace: "Workspace", allWorkspaces: "All workspaces",
       stoppedBar: "This session is stopped", startFresh: "Start Fresh", resumeConversation: "Resume Conversation",
@@ -46,11 +46,11 @@
       confirmSandboxRemove: "Delete the sandbox “{name}”? Everything inside it that is not in the project folder is lost.",
     },
     es: {
-      loginHelp: "Pega el token de acceso de Terminaly → Ajustes → Web de tu Mac.",
-      tokenPlaceholder: "Token de acceso", connect: "Conectar", logout: "Cerrar sesión", help: "Ayuda", sessions: "Sesiones",
+      loginHelp: "Escribe el token de acceso o la contraseña de Terminaly → Ajustes → Web de tu Mac.",
+      tokenPlaceholder: "Token de acceso o contraseña", connect: "Conectar", logout: "Cerrar sesión", help: "Ayuda", sessions: "Sesiones",
       empty: "Elige una sesión.", noSessions: "Aún no hay proyectos. Añade uno en Terminaly en el Mac.",
       permission: "Necesita tu permiso", allow: "Permitir", deny: "Denegar", pause: "Pausar", resume: "Reanudar",
-      badToken: "El token no es válido.", reconnecting: "Reconectando…",
+      badToken: "El token o la contraseña no son válidos.", reconnecting: "Reconectando…",
       starting: "Arrancando", working: "Trabajando", idle: "Listo", needsInput: "Pide respuesta", paused: "En pausa", exited: "Terminado",
       stopped: "Detenida", shell: "Shell", workspace: "Espacio de trabajo", allWorkspaces: "Todos los espacios",
       stoppedBar: "Esta sesión está detenida", startFresh: "Empezar de cero", resumeConversation: "Reanudar conversación",

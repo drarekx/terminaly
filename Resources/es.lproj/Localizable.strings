@@ -211,6 +211,9 @@
 "Copied" = "Copiado";
 "Copy Link with Token" = "Copiar enlace con token";
 "New Token" = "Nuevo token";
+"Set Password…" = "Establecer contraseña…";
+"New password" = "Contraseña nueva";
+"At least 12 characters. It replaces the token and signs out every browser. Use one made for this, not one you use elsewhere: it is kept on this Mac as written and travels unencrypted." = "Al menos 12 caracteres. Sustituye al token y cierra la sesión de todos los navegadores. Usa una creada para esto, no una que uses en otro sitio: se guarda en este Mac tal cual y viaja sin cifrar.";
 "The link signs the browser in without typing the token. A new token signs out every browser." = "El enlace inicia sesión en el navegador sin escribir el token. Un token nuevo cierra la sesión de todos los navegadores.";
 "The web server did not start. Is port %@ in use?" = "El servidor web no ha arrancado. ¿Está ocupado el puerto %@?";
 "Performance" = "Rendimiento";
