@@ -123,6 +123,16 @@ enum HelpContent {
                 "Deleting the session keeps the sandbox: open it again from that list.",
                 "For the status colours and notifications, install the status bridge once in **Settings → Agents → Sandboxes**. Sandbox sessions started afterwards report their status.",
             ]),
+            .heading("Scheduled tasks"),
+            .text("A project can have tasks that run on their own: at a given time, or every day, week or few minutes. You do not write them: ask an agent in the project (“every weekday at 9 check the dependencies”, “deploy this tomorrow at 8”) and it creates the task. Install the scheduling skill once in **Settings → Agents → Scheduled tasks** so the agent knows how."),
+            .bullets([
+                "A project with tasks shows a **clock** next to its name, with how many are on. Click it, or choose **Scheduled Tasks…** in the project's **…** menu.",
+                "Each task shows its **purpose**, when it runs, what it runs and its last run. The **switch** turns it on or off; **Run Now** starts it at once; **Delete…** removes it.",
+                "Each run starts the task's own session in the project, with a clean conversation. It is always the same session, started again: its last answer is there to read.",
+                "A run is skipped while the previous one is still working or waits for a permission. If the agent needs a permission, you get the usual notification.",
+                "A task that runs once stays in the list, turned off, after it has run.",
+                "Tasks run with Terminaly closed too, while the Mac is on. After sleep, what came due runs on waking; what a repeating task missed with the Mac off is not made up for.",
+            ]),
         ]),
 
         HelpTopic(id: "panes", title: "Panes and workspaces", icon: "rectangle.split.2x1", blocks: [
@@ -189,6 +199,8 @@ enum HelpContent {
                 ["  --worktree BRANCH", "Run it in a git worktree on that branch."],
                 ["tly new --sandbox --agent claude", "Run the agent in a Docker sandbox. `--name`, `--memory` and `--cpus` are optional."],
                 ["tly sandbox ls", "The sandboxes of the projects. Also `tly sandbox stop NAME` and `rm NAME`."],
+                ["tly cron add --title T --purpose WHY --schedule \"0 9 * * 1-5\" --prompt TEXT", "Schedule a task in the project: an agent (`--command`, `claude` by default) with that prompt. `--at \"2026-12-07 09:00\"` or `--in 30m` run it once."],
+                ["tly cron ls", "The project's scheduled tasks (`--all`: every project). Also `tly cron enable ID`, `disable`, `run` and `rm`."],
             ]),
             .heading("Talk to a session"),
             .keys([
@@ -375,6 +387,16 @@ enum HelpContent {
                 "Eliminar la sesión conserva el sandbox: ábrelo otra vez desde esa lista.",
                 "Para los colores de estado y las notificaciones, instala el puente de estado una vez en **Ajustes → Agentes → Sandboxes**. Las sesiones en sandbox que arranquen después informan de su estado.",
             ]),
+            .heading("Tareas programadas"),
+            .text("Un proyecto puede tener tareas que se ejecutan solas: a una hora concreta, o cada día, cada semana o cada pocos minutos. No las escribes tú: pídeselo a un agente del proyecto («cada día laborable a las 9 revisa las dependencias», «despliega esto mañana a las 8») y él crea la tarea. Instala una vez la skill de programación en **Ajustes → Agentes → Tareas programadas** para que el agente sepa cómo."),
+            .bullets([
+                "Un proyecto con tareas muestra un **reloj** junto a su nombre, con cuántas están activas. Púlsalo, o elige **Tareas programadas…** en el menú **…** del proyecto.",
+                "Cada tarea muestra su **propósito**, cuándo se ejecuta, qué ejecuta y su última ejecución. El **interruptor** la activa o la desactiva; **Ejecutar ahora** la arranca al momento; **Eliminar…** la quita.",
+                "Cada ejecución arranca la sesión propia de la tarea en el proyecto, con la conversación limpia. Es siempre la misma sesión, arrancada otra vez: su última respuesta queda ahí para leerla.",
+                "Una ejecución se salta mientras la anterior sigue trabajando o espera un permiso. Si el agente necesita un permiso, recibes la notificación de siempre.",
+                "Una tarea de una sola vez se queda en la lista, desactivada, después de ejecutarse.",
+                "Las tareas se ejecutan también con Terminaly cerrado, mientras el Mac esté encendido. Tras el reposo, lo que haya vencido se ejecuta al despertar; lo que una tarea repetida se perdió con el Mac apagado no se recupera.",
+            ]),
         ]),
 
         HelpTopic(id: "panes", title: "Paneles y espacios de trabajo", icon: "rectangle.split.2x1", blocks: [
@@ -441,6 +463,8 @@ enum HelpContent {
                 ["  --worktree RAMA", "La ejecuta en un worktree de git en esa rama."],
                 ["tly new --sandbox --agent claude", "Ejecuta el agente en un sandbox de Docker. `--name`, `--memory` y `--cpus` son opcionales."],
                 ["tly sandbox ls", "Los sandboxes de los proyectos. También `tly sandbox stop NOMBRE` y `rm NOMBRE`."],
+                ["tly cron add --title T --purpose MOTIVO --schedule \"0 9 * * 1-5\" --prompt TEXTO", "Programa una tarea en el proyecto: un agente (`--command`, por defecto `claude`) con ese prompt. `--at \"2026-12-07 09:00\"` o `--in 30m` la ejecutan una sola vez."],
+                ["tly cron ls", "Las tareas programadas del proyecto (`--all`: de todos). También `tly cron enable ID`, `disable`, `run` y `rm`."],
             ]),
             .heading("Hablar con una sesión"),
             .keys([

@@ -66,6 +66,14 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: Binding(
+            get: { store.cronsProjectID != nil },
+            set: { if !$0 { store.cronsProjectID = nil } }
+        )) {
+            if let p = store.project(store.cronsProjectID) {
+                CronsView(project: p).environment(store)
+            }
+        }
+        .sheet(isPresented: Binding(
             get: { BroadcastState.shared.isPresented },
             set: { BroadcastState.shared.isPresented = $0 }
         )) {

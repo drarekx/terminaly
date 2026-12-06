@@ -29,6 +29,13 @@ tly — Terminaly session host
   tly kill <id> [--tree]             hang up a session (and its workers)
   tly rm <id> [--tree]               kill and forget a session (and its workers)
   tly shutdown                       stop the host and all sessions
+  tly cron [ls] [--all] [--json]     scheduled tasks of the project in this folder (or of every project)
+  tly cron add --title NAME --purpose WHY (--schedule "M H D M W" | --at WHEN | --in 30m)
+          [--command CMD] [--prompt TEXT] [--cwd DIR] [--disabled] [--json]
+                                     run CMD (default: claude) in the project at that time, with the prompt;
+                                     --schedule is a cron expression in local time, --at "2026-12-07 09:00" or "09:00"
+  tly cron enable|disable|run|rm <id>
+                                     turn a task on or off, run it now, delete it
   tly sandbox [ls | stop <name> | rm <name>]
                                      Docker sandboxes (sbx) and the session that shows each one
   tly sandbox bridge [status | install | remove]
@@ -334,6 +341,9 @@ case "attach":
 case "sandbox":
     sandboxCommand(args)
 
+case "cron":
+    cronCommand()
+
 case "sbx-bridge":
     SandboxBridge.run(sandbox: args.first)
 
@@ -414,5 +424,82 @@ func sandboxCommand(_ args: [String]) {
         }
     } catch {
         fail("sbx: \(error.localizedDescription)")
+    }
+}
+
+/// The project a folder belongs to: its repository (also from a worktree), else the folder itself.
+func projectFolder(_ dir: String) -> String {
+    let path = (dir as NSString).expandingTildeInPath
+    return (try? Git.mainRepository(of: path)) ?? path
+}
+
+/// `tly cron ...`: the host keeps and runs the scheduled tasks; this only asks it.
+func cronCommand() {
+    let sub = args.first.flatMap { ["ls", "add", "enable", "disable", "run", "rm"].contains($0) ? $0 : nil }
+    if sub != nil { args.removeFirst() }
+    let json = flag("--json")
+    let stamp = DateFormatter()
+    stamp.dateFormat = "yyyy-MM-dd HH:mm"
+    func when(_ d: Date?) -> String { d.map(stamp.string(from:)) ?? "-" }
+
+    switch sub ?? "ls" {
+    case "ls":
+        let all = flag("--all")
+        let folder = projectFolder(option("--cwd") ?? FileManager.default.currentDirectoryPath)
+        guard args.isEmpty else { fail("unknown argument \(args[0])") }
+        let jobs = (call(connection(), Message(type: "cronList")).crons ?? []).filter { all || $0.folder == folder }
+        if json { printJSON(jobs); break }
+        if jobs.isEmpty { print(all ? "no scheduled tasks" : "no scheduled tasks in \(folder) (--all lists every project)") }
+        for j in jobs {
+            let time = j.schedule ?? "once \(when(j.at))"
+            print("\(short(j.id))  \(j.enabled ? "on " : "off")  \(time.padding(toLength: 22, withPad: " ", startingAt: 0))  \(j.title)")
+            print("          \(j.purpose)")
+            var facts = ["next \(when(j.nextRun))", "last \(when(j.lastRun))", "runs \(j.runs)"]
+            if all { facts.append((j.folder as NSString).abbreviatingWithTildeInPath) }
+            if let e = j.lastError { facts.append(e) }
+            print("          \(facts.joined(separator: "  ·  "))")
+        }
+
+    case "add":
+        guard let title = option("--title") else { fail("cron add needs --title") }
+        guard let purpose = option("--purpose") else { fail("cron add needs --purpose: one line on why this task exists") }
+        let schedule = option("--schedule"), atText = option("--at"), inText = option("--in")
+        guard [schedule, atText, inText].compactMap({ $0 }).count == 1 else { fail("give one of --schedule, --at or --in") }
+        var at: Date?
+        if let atText {
+            guard let d = CronJob.parseAt(atText) else { fail("cannot read --at \(atText): use \"2026-12-07 09:00\" or \"09:00\"") }
+            guard d > Date() else { fail("--at \(atText) has already passed") }
+            at = d
+        }
+        if let inText {
+            guard let d = CronJob.parseIn(inText) else { fail("cannot read --in \(inText): use 90s, 30m, 2h, 1d") }
+            at = d
+        }
+        let prompt = option("--prompt")
+        let command = option("--command") ?? "claude"
+        let folder = projectFolder(option("--cwd") ?? FileManager.default.currentDirectoryPath)
+        let disabled = flag("--disabled")
+        guard args.isEmpty else { fail("unknown argument \(args[0])") }
+        var job = CronJob(folder: folder, title: title, purpose: purpose, schedule: schedule, at: at,
+                          command: command, prompt: prompt, enabled: !disabled,
+                          createdBy: ProcessInfo.processInfo.environment["TERMINALY_SESSION_ID"].flatMap(UUID.init(uuidString:)))
+        if let problem = job.problem { fail(problem) }
+        var m = Message(type: "cronAdd")
+        m.cron = job
+        guard let kept = call(connection(), m).cron else { fail("the running session host is too old for scheduled tasks: restart it from Terminaly → Settings → General") }
+        job = kept
+        if json { printJSON(job) } else { print("\(short(job.id))  next run \(when(job.nextRun))") }
+
+    case "enable", "disable", "run", "rm":
+        guard let prefix = args.first?.lowercased() else { fail("usage: tly cron \(sub!) <id>") }
+        let conn = connection()
+        let matches = (call(conn, Message(type: "cronList")).crons ?? []).filter { $0.id.uuidString.lowercased().hasPrefix(prefix) }
+        guard matches.count == 1 else { fail(matches.isEmpty ? "no scheduled task \(prefix)" : "ambiguous id \(prefix)") }
+        var m = Message(type: ["run": "cronRun", "rm": "cronRemove"][sub!] ?? "cronSet", id: matches[0].id)
+        if m.type == "cronSet" { m.enabled = sub == "enable" }
+        _ = call(conn, m)
+
+    default:
+        break
     }
 }

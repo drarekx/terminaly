@@ -15,6 +15,7 @@ final class Daemon {
     private var clients: [ObjectIdentifier: Client] = [:]
     private var listenSource: DispatchSourceRead?
     private let hooks = HookServer()
+    private lazy var crons = CronScheduler(queue: queue)
     private var idleSince = Date()
     private var idleTimer: DispatchSourceTimer?
     static let idleExitSeconds: TimeInterval = 60
@@ -43,6 +44,15 @@ final class Daemon {
             self?.queue.async { self?.sessions[id]?.hookEvent(event, payload: p) }
         }
         hooks.start()
+
+        crons.start = { [weak self] job in self?.startCron(job) }
+        crons.onChange = { [weak self] in
+            guard let self else { return }
+            var event = Message(type: "crons")
+            event.crons = self.crons.jobs
+            self.broadcast(event)
+        }
+        queue.async { [weak self] in self?.crons.load() }
 
         let ls = DispatchSource.makeReadSource(fileDescriptor: lfd, queue: queue)
         ls.setEventHandler { [weak self] in self?.accept(lfd) }
@@ -78,7 +88,9 @@ final class Daemon {
     }
 
     private func checkIdle() {
-        let busy = !clients.isEmpty || !dying.isEmpty || !stoppingSandboxes.isEmpty || sessions.values.contains { $0.running }
+        // A scheduled task waiting for its time keeps the host up: nobody else would run it.
+        let busy = !clients.isEmpty || !dying.isEmpty || !stoppingSandboxes.isEmpty || crons.hasEnabled
+            || sessions.values.contains { $0.running }
         if busy {
             idleSince = Date()
         } else if Date().timeIntervalSince(idleSince) > Self.idleExitSeconds {
@@ -270,6 +282,26 @@ final class Daemon {
             reply.turns = s.turns
             reply.status = s.status
 
+        case "cronList":
+            reply.crons = crons.jobs
+
+        case "cronAdd":
+            guard let job = msg.cron else { reply.error = "missing scheduled task"; break }
+            switch crons.add(job) {
+            case .success(let kept): reply.cron = kept
+            case .failure(let failure): reply.error = failure.message
+            }
+
+        case "cronSet":
+            guard let id = msg.id, let enabled = msg.enabled else { reply.error = "missing id or state"; break }
+            reply.error = crons.setEnabled(id, enabled)
+
+        case "cronRemove":
+            guard let id = msg.id, crons.remove(id) else { reply.error = "no such scheduled task"; break }
+
+        case "cronRun":
+            guard let id = msg.id, crons.runNow(id) else { reply.error = "no such scheduled task"; break }
+
         case "shutdown":
             client.send(Frame.json(reply))
             shutdown()
@@ -302,6 +334,46 @@ final class Daemon {
             self?.log("session \(session.id) exited code=\(session.exitCode.map(String.init) ?? "signal")")
             self?.stopSandbox(of: session)
         }
+    }
+
+    /// A scheduled task's run: a session with the task's id, so every run shows as the same session, started
+    /// again with a clean conversation. One that is still busy is left alone and the run is skipped.
+    private func startCron(_ job: CronJob, attempt: Int = 0) {
+        if let old = sessions[job.id], old.running {
+            if old.permissionPending {
+                crons.finished(job.id, error: "skipped: the previous run waits for a permission")
+                return
+            }
+            if ["working", "starting", "paused"].contains(old.status) {
+                crons.finished(job.id, error: "skipped: the previous run is still \(old.status)")
+                return
+            }
+            guard attempt < 10 else {
+                crons.finished(job.id, error: "skipped: the previous run did not stop")
+                return
+            }
+            // Done with its turn and sitting at the prompt: it makes way for the new run.
+            if attempt == 0 { old.terminate() }
+            queue.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.startCron(job, attempt: attempt + 1) }
+            return
+        }
+        guard FileManager.default.fileExists(atPath: job.folder) else {
+            crons.finished(job.id, error: "the folder is gone: \(job.folder)")
+            return
+        }
+        let s = HostedSession(id: job.id, command: job.command, cwd: job.folder, queue: queue,
+                              title: job.title, prompt: job.prompt, projectPath: job.folder)
+        wire(s)
+        guard s.start(cols: 120, rows: 32, hookPort: hooks.port, hookToken: hooks.token) else {
+            crons.finished(job.id, error: "spawn failed")
+            return
+        }
+        sessions[job.id] = s
+        log("scheduled task \(job.id) \"\(job.title)\" started")
+        var event = Message(type: "sessions")
+        event.sessions = [s.info]
+        broadcast(event)
+        crons.finished(job.id, error: nil)
     }
 
     /// Ending a sandbox session only cuts `sbx run`: the agent inside keeps running, and going back in

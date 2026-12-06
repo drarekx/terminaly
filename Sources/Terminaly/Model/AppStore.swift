@@ -33,6 +33,14 @@ final class AppStore {
     /// `sbx` is installed: sandbox sessions are offered. Cached (it looks at the filesystem), checked at
     /// launch and whenever the app becomes active.
     private(set) var sandboxesAvailable = false
+    /// Scheduled tasks of every project, as the session host last sent them.
+    var crons: [CronJob] = []
+    /// Project whose "Scheduled Tasks" sheet is open.
+    var cronsProjectID: UUID?
+    /// The running host predates scheduled tasks.
+    var cronsUnsupported = false
+    /// Why the host refused the last change to a scheduled task.
+    var cronError: String?
     /// Sandbox sessions waiting for sbx to say whether their sandbox still exists.
     @ObservationIgnored private var reopening: Set<UUID> = []
     /// Layout each workspace had before Show Swarm replaced it; runtime only.
@@ -87,6 +95,7 @@ final class AppStore {
             guard let self else { return }
             for info in infos where info.running { self.adopt(info) }
             self.scheduleSave()
+            self.refreshCrons()
             completion?()
         }
     }

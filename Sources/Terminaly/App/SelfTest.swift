@@ -41,6 +41,7 @@ enum SelfTest {
         if !changesChecks() { return finish(false, "show changes") }
         if !toolActivityChecks() { return finish(false, "tool activity") }
         if !pinAndClearChecks() { return finish(false, "pinned order / clear context") }
+        if !cronChecks() { return finish(false, "cron schedules") }
 
         let project = store.addProject(at: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
         if let ws = store.selectedWorkspaceID { store.moveProject(project.id, to: ws) }
@@ -263,10 +264,10 @@ enum SelfTest {
         let overLimit = await tly(["new", "--cwd", project.path], parent: busy.id)
         try? previous.save()
         let skills = TerminalyPaths.stateDir.appendingPathComponent("selftest-skills")
-        try? SwarmSkillInstaller.install(in: skills)
-        let skillOK = SwarmSkillInstaller.state(in: skills) == .current
-        try? SwarmSkillInstaller.uninstall(in: skills)
-        let skillGone = SwarmSkillInstaller.state(in: skills) == .missing
+        try? SkillInstaller.swarm.install(in: skills)
+        let skillOK = SkillInstaller.swarm.state(in: skills) == .current
+        try? SkillInstaller.swarm.uninstall(in: skills)
+        let skillGone = SkillInstaller.swarm.state(in: skills) == .missing
         try? OpenCodePluginInstaller.install(in: skills)
         let pluginOK = OpenCodePluginInstaller.state(in: skills) == .current
         try? OpenCodePluginInstaller.uninstall(in: skills)
@@ -343,6 +344,10 @@ enum SelfTest {
         // 9c. Sandbox session (fake sbx): the host keeps its sandbox; started again it reopens that sandbox
         // instead of making another; once the sandbox is gone it refuses to start; adopting keeps the name.
         if !(await sandboxChecks(store, project: project)) { return finish(false, "sandbox") }
+
+        // 9d. Scheduled tasks: the host runs a one-off at its time as a session with the task's id, which the
+        // app adopts; running it again restarts that same session; on/off and delete reach the app as events.
+        if !(await cronRunChecks(store)) { return finish(false, "scheduled tasks") }
 
         // 10. Reconnecting with several sessions whose replay buffers are full: the app attaches them all at
         // once and the replies (2 MB each) pile up past the host's backlog limit before it reads them.
@@ -545,6 +550,96 @@ enum SelfTest {
 
     /// Sidebar filter: text in name/project/branch, status, parents and workers kept together.
     /// One-line summaries of PreToolUse hooks.
+    private static func cronChecks() -> Bool {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Madrid")!
+        func date(_ text: String) -> Date {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.timeZone = cal.timeZone
+            f.dateFormat = "yyyy-MM-dd HH:mm"
+            return f.date(from: text)!
+        }
+        // 2026-12-04 is a Friday.
+        let from = date("2026-12-04 10:07")
+        let cases: [(String, String?)] = [
+            ("* * * * *", "2026-12-04 10:08"),
+            ("*/15 * * * *", "2026-12-04 10:15"),
+            ("0 9 * * *", "2026-12-05 09:00"),
+            ("30 8 * * 1-5", "2026-12-07 08:30"),
+            ("0 10 * * 0", "2026-12-06 10:00"),
+            ("0 10 * * 7", "2026-12-06 10:00"),
+            ("0 9 1 * *", "2027-01-01 09:00"),
+            ("0 0 29 2 *", "2028-02-29 00:00"),
+            ("0 12 15 * 1", "2026-12-07 12:00"),       // both day fields restricted: either one
+            ("5,35 8-18/2 * * *", "2026-12-04 10:35"),
+            ("7 10 * * *", "2026-12-05 10:07"),         // strictly after
+            ("60 * * * *", nil), ("* * *", nil), ("a * * * *", nil), ("*/0 * * * *", nil), ("5-1 * * * *", nil),
+        ]
+        var ok = true
+        for (expr, want) in cases {
+            let got = CronExpression(expr)?.next(after: from, calendar: cal)
+            if got != want.map(date) {
+                print("0 cron: \(expr) → \(String(describing: got)), wanted \(want ?? "invalid")")
+                ok = false
+            }
+        }
+        let at = CronJob.parseAt("09:00", now: from, calendar: cal) == date("2026-12-05 09:00")
+            && CronJob.parseAt("11:30", now: from, calendar: cal) == date("2026-12-04 11:30")
+            && CronJob.parseAt("2026-12-24 18:00", now: from, calendar: cal) == date("2026-12-24 18:00")
+            && CronJob.parseAt("soon", now: from, calendar: cal) == nil
+        let inOK = CronJob.parseIn("1h30m", now: from) == from.addingTimeInterval(5400)
+            && CronJob.parseIn("90s", now: from) == from.addingTimeInterval(90) && CronJob.parseIn("2", now: from) == nil
+        var once = CronJob(folder: "/tmp", title: "t", purpose: "p", at: from.addingTimeInterval(60), command: "true")
+        let pending = once.next(after: from) == once.at
+        once.lastRun = from
+        let spent = once.next(after: from) == nil
+        let invalid = CronJob(folder: "/tmp", title: "t", purpose: "p", command: "true").problem != nil
+            && CronJob(folder: "/tmp", title: "t", purpose: "p", schedule: "* * * * *", command: "").problem != nil
+        let words = CronSummary.text(for: "*/5 * * * *") != "*/5 * * * *" && CronSummary.text(for: "1 2 3 4 5") == "1 2 3 4 5"
+        print("0 cron: schedules=\(ok) at=\(at) in=\(inOK) oneOff=\(pending && spent) invalid=\(invalid) words=\(words)")
+        return ok && at && inOK && pending && spent && invalid && words
+    }
+
+    private static func cronRunChecks(_ store: AppStore) async -> Bool {
+        let folder = TerminalyPaths.stateDir.appendingPathComponent("selftest-cron").resolvingSymlinksInPath()
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let project = store.addProject(at: folder)
+        let added = await tly(["cron", "add", "--cwd", folder.path, "--title", "Selftest task", "--purpose", "prove a task runs",
+                               "--in", "2s", "--command", "echo CRON_$((6*7)); sleep 30"])
+        let listed = await waitUntil(3) { store.crons(in: project).count == 1 }
+        guard added.code == 0, listed, let job = store.crons(in: project).first else {
+            print("9d cron: add failed code=\(added.code) listed=\(listed) out=\(added.out)")
+            return false
+        }
+        // It runs: a session with the task's id and title, in the task's project.
+        let ran = await waitUntil(8) { store.terminals.view(for: job.id)?.screenText().contains("CRON_42") ?? false }
+        let session = store.session(job.id)
+        let adopted = session?.projectID == project.id && session?.title == "Selftest task"
+        let spent = await waitUntil(3) { store.crons(in: project).first.map { !$0.enabled && $0.runs == 1 && $0.nextRun == nil } ?? false }
+        // Its time has passed: it cannot be turned on again, only run.
+        store.setCron(job.id, enabled: true)
+        let refused = await waitUntil(3) { store.cronError != nil } && store.crons(in: project).first?.enabled == false
+        // Run now, once the first run sits idle: the same session, started again.
+        _ = await waitUntil(6) { store.session(job.id)?.status == .idle }
+        store.runCron(job.id)
+        let again = await waitUntil(8) { store.crons(in: project).first?.runs == 2 }
+        let one = store.sessions.filter { $0.projectID == project.id }.count == 1 && store.terminals.isRunning(job.id)
+        // A recurring one: off, on (it gets a next run), deleted.
+        let rec = await tly(["cron", "add", "--cwd", folder.path, "--title", "Yearly", "--purpose", "p", "--schedule", "0 0 1 1 *",
+                             "--command", "true", "--disabled"])
+        _ = await waitUntil(3) { store.crons(in: project).count == 2 }
+        let yearly = store.crons(in: project).first { $0.title == "Yearly" }
+        let off = yearly?.enabled == false && yearly?.nextRun == nil
+        if let yearly { store.setCron(yearly.id, enabled: true) }
+        let on = await waitUntil(3) { store.crons(in: project).first { $0.title == "Yearly" }?.nextRun != nil }
+        for j in store.crons(in: project) { store.removeCron(j.id) }
+        let removed = await waitUntil(3) { store.crons(in: project).isEmpty }
+        store.stop(job.id)
+        print("9d cron: ran=\(ran) adopted=\(adopted) spent=\(spent) refused=\(refused) again=\(again) oneSession=\(one) recurring=\(rec.code == 0 && off && on) removed=\(removed)")
+        return ran && adopted && spent && refused && again && one && rec.code == 0 && off && on && removed
+    }
+
     private static func toolActivityChecks() -> Bool {
         let long = String(repeating: "x", count: 80)
         let cases: [(String?, [String: Any]?, String?)] = [

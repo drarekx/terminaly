@@ -55,7 +55,9 @@ private struct IntegrationsSettings: View {
     @State private var codexError: String?
     @State private var openCode = OpenCodePluginInstaller.state()
     @State private var openCodeError: String?
-    @State private var skill = SwarmSkillInstaller.state()
+    @State private var skill = SkillInstaller.swarm.state()
+    @State private var scheduleSkill = SkillInstaller.schedule.state()
+    @State private var scheduleSkillError: String?
     @State private var skillError: String?
     @State private var maxWorkers = DaemonConfig.load().maxWorkers ?? DaemonConfig.defaultMaxWorkers
     @State private var mcpServers: [ClaudeMCP.Server] = []
@@ -149,11 +151,11 @@ private struct IntegrationsSettings: View {
                 HStack {
                     if skill != .current {
                         Button(skill == .outdated ? LocalizedStringKey("Update Skill") : LocalizedStringKey("Install Skill")) {
-                            runSkill { try SwarmSkillInstaller.install() }
+                            runSkill { try SkillInstaller.swarm.install() }
                         }
                     }
                     if skill != .missing {
-                        Button("Remove Skill") { runSkill { try SwarmSkillInstaller.uninstall() } }
+                        Button("Remove Skill") { runSkill { try SkillInstaller.swarm.uninstall() } }
                     }
                 }
                 if let skillError { Text(skillError).foregroundStyle(.red).font(.caption) }
@@ -170,6 +172,28 @@ private struct IntegrationsSettings: View {
                     }
                 Text("How many workers one session may have running at once. A worker cannot start workers of its own.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Scheduled tasks") {
+                LabeledContent("Scheduling skill") {
+                    switch scheduleSkill {
+                    case .current: Text("Up to date").foregroundStyle(.green)
+                    case .outdated: Text("Update available").foregroundStyle(SessionStatus.needsInput.text)
+                    case .missing: Text("Not set up").foregroundStyle(.secondary)
+                    }
+                }
+                Text("Teaches Claude Code and opencode to schedule work: ask the agent to do something at a given time or every so often and it creates a task in the project. See them in the project's menu → Scheduled Tasks…, where each one can be turned off. Installed in ~/.claude/skills.")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    if scheduleSkill != .current {
+                        Button(scheduleSkill == .outdated ? LocalizedStringKey("Update Skill") : LocalizedStringKey("Install Skill")) {
+                            runScheduleSkill { try SkillInstaller.schedule.install() }
+                        }
+                    }
+                    if scheduleSkill != .missing {
+                        Button("Remove Skill") { runScheduleSkill { try SkillInstaller.schedule.uninstall() } }
+                    }
+                }
+                if let scheduleSkillError { Text(scheduleSkillError).foregroundStyle(.red).font(.caption) }
             }
             if AppStore.shared.sandboxesAvailable {
                 SandboxSettingsSection()
@@ -212,6 +236,16 @@ private struct IntegrationsSettings: View {
         mcpServers = ClaudeMCP.globalServers()
     }
 
+    private func runScheduleSkill(_ op: () throws -> Void) {
+        do {
+            try op()
+            scheduleSkillError = nil
+        } catch {
+            scheduleSkillError = error.localizedDescription
+        }
+        scheduleSkill = SkillInstaller.schedule.state()
+    }
+
     private func runSkill(_ op: () throws -> Void) {
         do {
             try op()
@@ -219,7 +253,7 @@ private struct IntegrationsSettings: View {
         } catch {
             skillError = error.localizedDescription
         }
-        skill = SwarmSkillInstaller.state()
+        skill = SkillInstaller.swarm.state()
     }
 
     private func run(_ op: () throws -> Void) {

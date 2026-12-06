@@ -81,8 +81,10 @@ public struct FrameDecoder {
 
 /// Flat control message. `type` selects the meaning; unused fields stay nil.
 ///
-/// Requests: hello, list, create, attach, detach, resize, send, kill, remove, logs, result, pause, continue, stats
-/// Replies echo `reqID`. Events (no reqID): sessions, status, exited, removed, resized (another client set the size)
+/// Requests: hello, list, create, attach, detach, resize, send, kill, remove, logs, result, pause, continue, stats,
+/// cronList, cronAdd, cronSet, cronRemove, cronRun
+/// Replies echo `reqID`. Events (no reqID): sessions, status, exited, removed, resized (another client set the size),
+/// crons (the scheduled tasks changed)
 public struct Message: Codable {
     public var type: String
     public var reqID: Int?
@@ -121,6 +123,11 @@ public struct Message: Codable {
     /// `create`: the Docker sandbox (`sbx`) the session's command goes into. Kept by the host so whoever
     /// lists the session (the app adopting it, `tly sbx-bridge`) knows which sandbox it shows.
     public var sandbox: String?
+    /// Scheduled tasks: `cronList` replies with all of them and the `crons` event carries them after any
+    /// change; `cronAdd` takes one and replies with it as kept. `cronSet` turns the one with `id` on or off.
+    public var crons: [CronJob]?
+    public var cron: CronJob?
+    public var enabled: Bool?
 
     public init(type: String, reqID: Int? = nil, id: UUID? = nil) {
         self.type = type

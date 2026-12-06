@@ -1,9 +1,11 @@
 import Foundation
 
-/// Installs the `terminaly-swarm` skill for Claude Code (~/.claude/skills): it teaches the agent of a
-/// session to split work among worker sessions with `tly`. Terminaly itself never orchestrates.
-enum SwarmSkillInstaller {
-    static let name = "terminaly-swarm"
+/// Installs Terminaly's skills for Claude Code (~/.claude/skills): text that teaches the agent of a session
+/// to use `tly`. `swarm` splits work among worker sessions; `schedule` (ScheduleSkill.swift) creates
+/// scheduled tasks. Terminaly itself never orchestrates.
+struct SkillInstaller {
+    let name: String
+    let content: String
 
     enum State { case missing, outdated, current }
 
@@ -14,23 +16,23 @@ enum SwarmSkillInstaller {
         return config.appendingPathComponent("skills")
     }
 
-    static func fileURL(in skillsDir: URL = defaultSkillsDir) -> URL {
+    func fileURL(in skillsDir: URL = SkillInstaller.defaultSkillsDir) -> URL {
         skillsDir.appendingPathComponent(name).appendingPathComponent("SKILL.md")
     }
 
-    static func state(in skillsDir: URL = defaultSkillsDir) -> State {
+    func state(in skillsDir: URL = SkillInstaller.defaultSkillsDir) -> State {
         guard let text = try? String(contentsOf: fileURL(in: skillsDir), encoding: .utf8) else { return .missing }
         return text == content ? .current : .outdated
     }
 
-    static func install(in skillsDir: URL = defaultSkillsDir) throws {
+    func install(in skillsDir: URL = SkillInstaller.defaultSkillsDir) throws {
         let url = fileURL(in: skillsDir)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(content.utf8).write(to: url, options: .atomic)
     }
 
     /// Removes our file, and the folder only if nothing else is in it.
-    static func uninstall(in skillsDir: URL = defaultSkillsDir) throws {
+    func uninstall(in skillsDir: URL = SkillInstaller.defaultSkillsDir) throws {
         let fm = FileManager.default
         let url = fileURL(in: skillsDir)
         guard fm.fileExists(atPath: url.path) else { return }
@@ -38,8 +40,10 @@ enum SwarmSkillInstaller {
         let dir = url.deletingLastPathComponent()
         if (try? fm.contentsOfDirectory(atPath: dir.path))?.isEmpty == true { try? fm.removeItem(at: dir) }
     }
+}
 
-    static let content = #"""
+extension SkillInstaller {
+    static let swarm = SkillInstaller(name: "terminaly-swarm", content: #"""
     ---
     name: terminaly-swarm
     description: Split a large task among several agent sessions running in parallel in Terminaly, each in its own git worktree, then review and merge their work. Use when the user asks for a swarm, for parallel agents or workers, to "divide this among agents", or when a big task has clearly independent parts and you are running inside Terminaly (TERMINALY_SESSION_ID is set).
@@ -150,5 +154,5 @@ enum SwarmSkillInstaller {
     `git worktree remove` refuses if there are uncommitted changes: look at them before forcing
     anything. Keep the branches unless the person wants them deleted. Finish by telling the person
     what each worker did, what was merged and what remains open.
-    """#
+    """#)
 }

@@ -258,6 +258,21 @@ private struct ProjectHeader: View {
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(1)
             Spacer()
+            let tasks = store.crons(in: project)
+            if !tasks.isEmpty {
+                let on = tasks.filter(\.enabled).count
+                Button { store.cronsProjectID = project.id } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "clock.arrow.circlepath").font(.system(size: 11, weight: .semibold))
+                        Text("\(on)").font(Theme.Font.caption)
+                    }
+                    .foregroundStyle(on > 0 ? Theme.secondaryText : Theme.tertiaryText)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Scheduled tasks: \(on) on, \(tasks.count - on) off")
+                .accessibilityLabel("Scheduled tasks")
+            }
             let count = matches ?? store.sessions(in: project).count
             if count > 0 && !(hovering || menuOpen) {
                 Text("\(count)")
@@ -326,6 +341,7 @@ private struct ProjectHeader: View {
             Button("Reveal in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.path)])
             }
+            Button("Scheduled Tasks…") { store.cronsProjectID = project.id }
             if store.sandboxesAvailable {
                 Button("Sandboxes…") { store.sandboxesProjectID = project.id }
             }
@@ -611,6 +627,7 @@ private struct ProjectMenu: View {
         MenuRow(title: "Reveal in Finder", icon: "folder") {
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.path)])
         }
+        MenuRow(title: "Scheduled Tasks…", icon: "clock.arrow.circlepath") { store.cronsProjectID = project.id }
         if store.sandboxesAvailable {
             MenuRow(title: "Sandboxes…", icon: "shippingbox") { store.sandboxesProjectID = project.id }
         }

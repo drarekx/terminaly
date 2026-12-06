@@ -77,6 +77,8 @@ Los permisos de un worker los aprueba la persona (barra y notificación de siemp
 | ✅ | Filtros y búsqueda | Filtrar la barra lateral por estado y buscar sesiones por nombre, proyecto o rama (⇧⌘F). | S |
 | ✅ | Saltar a la que pide respuesta | ⌘J recorre las sesiones que piden respuesta de todos los workspaces. | S |
 | ✅ ★ | Pausar sesiones y ver el consumo | Pausar/continuar (SIGSTOP al árbol de procesos) y «Detener» para liberar memoria. En el pie de la barra lateral: sesiones abiertas, memoria y CPU; al pulsar, detalle por sesión con la app y el daemon. | M |
+| ✅ | Tareas programadas | Tareas por proyecto que se ejecutan solas a su hora (una vez o con expresión de cron). Las crea el agente (`tly cron add`, skill `terminaly-schedule`); en el proyecto se ve su propósito y se activan, desactivan, ejecutan o eliminan. | M |
+| | Tareas programadas en la web y en terminaly-server | Verlas y activarlas desde el navegador; portar el planificador al server. | M |
 | | Coste y tokens | Mostrar el coste y los tokens por sesión cuando el agente los reporte en sus hooks. | M |
 
 ## Infraestructura (continua)

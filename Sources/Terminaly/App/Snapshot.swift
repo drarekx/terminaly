@@ -104,6 +104,7 @@ enum Snapshot {
             renderMenus(to: url.appendingPathComponent("menus.png"))
             if let topic = env["TERMINALY_SNAPSHOT_HELP"] { renderHelp(topic: topic, to: url.appendingPathComponent("help.png")) }
             if env["TERMINALY_SNAPSHOT_SANDBOXES"] != nil { renderSandboxes(to: url.appendingPathComponent("sandboxes.png")) }
+            if env["TERMINALY_SNAPSHOT_CRONS"] != nil { renderCrons(to: url.appendingPathComponent("crons.png")) }
             if env["TERMINALY_SNAPSHOT_MENUBAR"] != nil { MenuBarItem.renderPreview(to: url.appendingPathComponent("menubar.png")) }
             if env["TERMINALY_SETTINGS_TAB"] != nil {
                 // The app menu's "Settings…" (⌘,) item opens the SwiftUI Settings scene.
@@ -197,6 +198,34 @@ enum Snapshot {
         let infos = Sandbox.parseList((try? JSONSerialization.data(withJSONObject: json)) ?? Data())
         let boxes = zip(infos, rows).map { AppStore.ProjectSandbox(info: $0, sessionID: $1.session, folder: $1.folder) }
         let host = NSHostingView(rootView: SandboxesView(project: project, preview: boxes).environment(store))
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    private static func renderCrons(to url: URL) {
+        let store = AppStore.shared
+        guard let project = store.visibleProjects.first else { return }
+        let now = Date()
+        var daily = CronJob(folder: project.path, title: "Dependency check", purpose: "Look for outdated or vulnerable packages every morning and open an issue if something needs attention.",
+                            schedule: "0 9 * * 1-5", command: "claude", prompt: "Run the dependency audit, summarize what changed since yesterday and open an issue for anything critical.")
+        daily.nextRun = CronExpression("0 9 * * 1-5")?.next(after: now)
+        daily.lastRun = now.addingTimeInterval(-86_400)
+        daily.runs = 12
+        var once = CronJob(folder: project.path, title: "Deploy after the freeze", purpose: "The release was held until Monday: deploy then and report.",
+                           at: now.addingTimeInterval(2 * 86_400), command: "claude", prompt: "Deploy the release branch to production and report the result.")
+        once.nextRun = once.at
+        var off = CronJob(folder: project.path, title: "Nightly backup", purpose: "Dump the database to the backups folder.",
+                          schedule: "30 2 * * *", command: "./scripts/backup.sh", enabled: false)
+        off.lastRun = now.addingTimeInterval(-5 * 86_400)
+        off.lastError = "skipped: the previous run is still working"
+        off.runs = 40
+        let host = NSHostingView(rootView: CronsView(project: project, preview: [daily, once, off]).environment(store))
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
