@@ -40,6 +40,11 @@ final class HostedSession {
     private var exitSource: DispatchSourceProcess?
     private var ring = RingBuffer(capacity: 2 * 1024 * 1024)
     private var hookDriven = false
+    /// A scheduled run: nobody is in front of it, so it does not stay open once done. The command runs
+    /// without a shell to fall back to, and an agent is hung up when its turn ends. Set before `start`.
+    var closeWhenDone = false
+    /// Hung up by the host, not ended by its command.
+    private(set) var closedByHost = false
     private var quietTimer: DispatchWorkItem?
     private let queue: DispatchQueue
 
@@ -80,7 +85,7 @@ final class HostedSession {
         if !command.isEmpty {
             // Interactive so aliases resolve; fall back to a shell when the command exits.
             let line = prompt.map { "\(command)\(Self.promptFlag(for: command)) \(Self.shellQuote($0))" } ?? command
-            args += ["-i", "-c", "\(line); exec \(shell) -l"]
+            args += ["-i", "-c", closeWhenDone ? line : "\(line); exec \(shell) -l"]
         }
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
@@ -355,6 +360,16 @@ final class HostedSession {
             setStatus("idle", force: true)
         } else {
             onStatus?(self, detail, false)
+        }
+        // Only on the agent's own word (its Stop hook): a quiet command is not a finished one. A moment
+        // later, so the agent saves its conversation; not if something came in meanwhile.
+        if closeWhenDone && hookDriven && idle {
+            let turn = turns
+            queue.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self, self.running, self.turns == turn, self.status == "idle", !self.permissionPending else { return }
+                self.closedByHost = true
+                self.terminate()
+            }
         }
     }
 

@@ -29,7 +29,7 @@ struct CronsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
-                Text("Each run starts the task's session in the project, with a clean conversation. Tasks run while the session host is up, also with Terminaly closed.")
+                Text("Each run starts the task's session in the project, with a clean conversation, and stops it when it is done. Tasks run while the session host is up, also with Terminaly closed.")
                     .font(Theme.Font.caption)
                     .foregroundStyle(Theme.tertiaryText)
                     .fixedSize(horizontal: false, vertical: true)

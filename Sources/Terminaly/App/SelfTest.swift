@@ -633,11 +633,37 @@ enum SelfTest {
         let off = yearly?.enabled == false && yearly?.nextRun == nil
         if let yearly { store.setCron(yearly.id, enabled: true) }
         let on = await waitUntil(3) { store.crons(in: project).first { $0.title == "Yearly" }?.nextRun != nil }
+        // A run does not stay open: a command that fails ends its session and the task says so; an agent
+        // is hung up when its turn ends (its Stop hook), long before this one's sleep; --keep-open stays.
+        func runOnce(_ title: String, _ command: String, keep: Bool = false) async -> CronJob? {
+            _ = await tly(["cron", "add", "--cwd", folder.path, "--title", title, "--purpose", "p", "--schedule", "0 0 1 1 *",
+                           "--command", command] + (keep ? ["--keep-open"] : []))
+            _ = await waitUntil(3) { store.crons(in: project).contains { $0.title == title } }
+            guard let j = store.crons(in: project).first(where: { $0.title == title }) else { return nil }
+            store.runCron(j.id)
+            _ = await waitUntil(5) { store.crons(in: project).first { $0.id == j.id }?.runs == 1 }
+            return j
+        }
+        func exited(_ j: CronJob?, within seconds: Double) async -> Bool {
+            guard let j else { return false }
+            return await waitUntil(seconds) { store.session(j.id)?.status == .exited }
+        }
+        let failing = await runOnce("Fails", "exit 3")
+        let failingExited = await exited(failing, within: 6)
+        let failureShown = await waitUntil(3) { store.crons(in: project).first { $0.title == "Fails" }?.lastError?.contains("status 3") ?? false }
+        let failed = failingExited && failureShown
+        let stop = "curl -s -o /dev/null -X POST -H \"X-Terminaly-Token: $TERMINALY_HOOK_TOKEN\" -d '{}' "
+            + "http://127.0.0.1:$TERMINALY_HOOK_PORT/hook/$TERMINALY_SESSION_ID/Stop; sleep 30"
+        let hungUp = await exited(await runOnce("Agent", stop), within: 8)
+        let kept = await runOnce("Kept", "true", keep: true)
+        try? await Task.sleep(nanoseconds: 2_500_000_000)
+        let stays = kept.map { store.terminals.isRunning($0.id) } ?? false
+        if let kept { store.stop(kept.id) }
         for j in store.crons(in: project) { store.removeCron(j.id) }
         let removed = await waitUntil(3) { store.crons(in: project).isEmpty }
         store.stop(job.id)
-        print("9d cron: ran=\(ran) adopted=\(adopted) spent=\(spent) refused=\(refused) again=\(again) oneSession=\(one) recurring=\(rec.code == 0 && off && on) removed=\(removed)")
-        return ran && adopted && spent && refused && again && one && rec.code == 0 && off && on && removed
+        print("9d cron: ran=\(ran) adopted=\(adopted) spent=\(spent) refused=\(refused) again=\(again) oneSession=\(one) recurring=\(rec.code == 0 && off && on) failed=\(failed) hungUp=\(hungUp) keepOpen=\(stays) removed=\(removed)")
+        return ran && adopted && spent && refused && again && one && rec.code == 0 && off && on && failed && hungUp && stays && removed
     }
 
     private static func toolActivityChecks() -> Bool {

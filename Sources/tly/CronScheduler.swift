@@ -94,6 +94,14 @@ final class CronScheduler {
         onChange?()
     }
 
+    /// The run's command ended on its own with a failure.
+    func failed(_ id: UUID, error: String) {
+        guard let i = jobs.firstIndex(where: { $0.id == id }) else { return }
+        jobs[i].lastError = error
+        save()
+        onChange?()
+    }
+
     private func arm() {
         timer?.cancel()
         timer = nil

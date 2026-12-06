@@ -31,8 +31,9 @@ tly — Terminaly session host
   tly shutdown                       stop the host and all sessions
   tly cron [ls] [--all] [--json]     scheduled tasks of the project in this folder (or of every project)
   tly cron add --title NAME --purpose WHY (--schedule "M H D M W" | --at WHEN | --in 30m)
-          [--command CMD] [--prompt TEXT] [--cwd DIR] [--disabled] [--json]
+          [--command CMD] [--prompt TEXT] [--cwd DIR] [--keep-open] [--disabled] [--json]
                                      run CMD (default: claude) in the project at that time, with the prompt;
+                                     the session stops when the run is done unless --keep-open;
                                      --schedule is a cron expression in local time, --at "2026-12-07 09:00" or "09:00"
   tly cron enable|disable|run|rm <id>
                                      turn a task on or off, run it now, delete it
@@ -455,7 +456,9 @@ func cronCommand() {
             print("\(short(j.id))  \(j.enabled ? "on " : "off")  \(time.padding(toLength: 22, withPad: " ", startingAt: 0))  \(j.title)")
             print("          \(j.purpose)")
             var facts = ["next \(when(j.nextRun))", "last \(when(j.lastRun))", "runs \(j.runs)"]
-            if all { facts.append((j.folder as NSString).abbreviatingWithTildeInPath) }
+            // By hand: Foundation on Linux has no abbreviatingWithTildeInPath.
+            let home = NSHomeDirectory()
+            if all { facts.append(j.folder == home || j.folder.hasPrefix(home + "/") ? "~" + j.folder.dropFirst(home.count) : j.folder) }
             if let e = j.lastError { facts.append(e) }
             print("          \(facts.joined(separator: "  ·  "))")
         }
@@ -479,9 +482,10 @@ func cronCommand() {
         let command = option("--command") ?? "claude"
         let folder = projectFolder(option("--cwd") ?? FileManager.default.currentDirectoryPath)
         let disabled = flag("--disabled")
+        let keepOpen = flag("--keep-open")
         guard args.isEmpty else { fail("unknown argument \(args[0])") }
         var job = CronJob(folder: folder, title: title, purpose: purpose, schedule: schedule, at: at,
-                          command: command, prompt: prompt, enabled: !disabled,
+                          command: command, prompt: prompt, enabled: !disabled, keepOpen: keepOpen,
                           createdBy: ProcessInfo.processInfo.environment["TERMINALY_SESSION_ID"].flatMap(UUID.init(uuidString:)))
         if let problem = job.problem { fail(problem) }
         var m = Message(type: "cronAdd")

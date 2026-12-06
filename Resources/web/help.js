@@ -77,7 +77,8 @@
         { ul: [
           "A project with tasks shows a **clock** with how many are on. It opens the list; so does **Scheduled tasks…** in the project's **…** menu.",
           "Each task shows its purpose, when it runs and what it runs. The **checkbox** turns it on or off.",
-          "**Run Now** runs it without waiting. **Show Session** opens its session: each run starts that same session again, with a clean conversation.",
+          "**Run Now** runs it without waiting. **Show Session** opens its session: each run starts that same session again, with a clean conversation, and stops it when the agent finishes its turn or the command ends.",
+          "A task may run any command, not only an agent: `--command \"./scripts/backup.sh\"` with no prompt. If it fails, the list says so.",
           "A run is skipped while the previous one is still working or waits for a permission. The list says so.",
           "Tasks run while the session host is up. Runs missed while the machine was off are not made up.",
         ] },
@@ -114,7 +115,7 @@
         ] },
         { h: "Scheduled tasks" },
         { keys: [
-          ["tly cron add --title T --purpose P --schedule \"0 9 * * 1-5\" --prompt \"…\"", "A task in this folder's project. Instead of `--schedule`: `--at \"2026-12-07 09:00\"` or `--in 30m` for once. `--command` chooses the agent (claude)."],
+          ["tly cron add --title T --purpose P --schedule \"0 9 * * 1-5\" --prompt \"…\"", "A task in this folder's project. Instead of `--schedule`: `--at \"2026-12-07 09:00\"` or `--in 30m` for once. `--command` chooses the agent (claude) or any command; `--keep-open` leaves the session open afterwards."],
           ["tly cron ls", "The tasks of this project. `--all` for every project."],
           ["tly cron disable ID", "Also `enable`, `run` (now) and `rm`."],
         ] },
@@ -286,7 +287,8 @@
         { ul: [
           "Un proyecto con tareas muestra un **reloj** con las que están activas. Abre la lista; también **Tareas programadas…** en el menú **…** del proyecto.",
           "Cada tarea muestra su propósito, cuándo se ejecuta y qué ejecuta. La **casilla** la activa o la desactiva.",
-          "**Ejecutar ahora** la ejecuta sin esperar. **Ver sesión** abre su sesión: cada ejecución arranca esa misma sesión otra vez, con la conversación limpia.",
+          "**Ejecutar ahora** la ejecuta sin esperar. **Ver sesión** abre su sesión: cada ejecución arranca esa misma sesión otra vez, con la conversación limpia, y la detiene cuando el agente acaba su turno o el comando termina.",
+          "Una tarea puede ejecutar cualquier comando, no solo un agente: `--command \"./scripts/backup.sh\"` sin prompt. Si falla, la lista lo dice.",
           "Una ejecución se salta mientras la anterior sigue trabajando o espera un permiso. La lista lo dice.",
           "Las tareas se ejecutan mientras el servicio de sesiones está en marcha. Lo que tocaba con la máquina apagada no se recupera.",
         ] },
@@ -323,7 +325,7 @@
         ] },
         { h: "Tareas programadas" },
         { keys: [
-          ["tly cron add --title T --purpose P --schedule \"0 9 * * 1-5\" --prompt \"…\"", "Una tarea en el proyecto de esta carpeta. En vez de `--schedule`: `--at \"2026-12-07 09:00\"` o `--in 30m` para una sola vez. `--command` elige el agente (claude)."],
+          ["tly cron add --title T --purpose P --schedule \"0 9 * * 1-5\" --prompt \"…\"", "Una tarea en el proyecto de esta carpeta. En vez de `--schedule`: `--at \"2026-12-07 09:00\"` o `--in 30m` para una sola vez. `--command` elige el agente (claude) o cualquier comando; `--keep-open` deja la sesión abierta después."],
           ["tly cron ls", "Las tareas de este proyecto. `--all` para todos los proyectos."],
           ["tly cron disable ID", "También `enable`, `run` (ahora) y `rm`."],
         ] },

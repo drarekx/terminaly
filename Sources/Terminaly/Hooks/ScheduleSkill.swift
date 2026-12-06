@@ -56,10 +56,32 @@ extension SkillInstaller {
     What it runs:
 
     - `--command CMD`: `claude` by default. Use the agent you are unless asked otherwise. With no
-      `--prompt` it may be any shell command (`--command "./scripts/backup.sh"`).
+      `--prompt` it may be any shell command (`--command "./scripts/backup.sh"`): work that needs
+      no agent should not start one.
     - `--prompt TEXT`: the agent's first prompt.
 
+    The session stops by itself when the run is done: when the agent finishes its turn, or when
+    the command ends. Its output stays to read and the conversation can be resumed. Pass
+    `--keep-open` only if the person wants the session left open afterwards.
+
     `--disabled` creates it turned off. `--json` prints the whole task.
+
+    ### Permissions: decide them with the person
+
+    Nobody is watching when a task runs. An agent that needs a permission stops there and waits
+    until the person answers in Terminaly, which may be hours later. Before creating a task whose
+    work needs permissions (editing files, running commands, the network), ask the person which
+    they want, and say what each means:
+
+    - **Wait for me** (the default, `--command claude`): safe. The run stops at each permission
+      and they get a notification. Fine when what it does is already allowed in this project.
+    - **Never ask** (`--command "claude --dangerously-skip-permissions"`): it runs to the end
+      unattended and nothing stops it from doing harm. Only when the person says so in words,
+      and with a prompt that states what it must not touch.
+    - **Headless** (`--command "claude -p"`): no interface and no questions; what is not already
+      allowed fails instead of asking, and it exits when done. Its answer is the session's output.
+
+    Do not choose "never ask" on your own.
 
     ### Title and purpose are for the person
 
@@ -76,10 +98,6 @@ extension SkillInstaller {
     - what to do with the result: a report in its last message, a file, an issue, a commit;
     - what it must not do. Unless the person asked for it here, say "do not push, deploy, send or
       delete anything".
-
-    Nobody is watching when it runs. If the agent needs a permission it stops and waits: the person
-    gets a notification and answers in Terminaly. Prefer work that fits what the agent may already
-    do in this project, and tell the person when a task is likely to stop and ask.
 
     Ask before creating a task that pushes, deploys, sends messages, spends money or deletes: it
     will do so unattended, again and again.
@@ -100,7 +118,8 @@ extension SkillInstaller {
     ## What to expect
 
     - Every run of a task shows as the same session in the project, named after the task and started
-      again each time. Its answer is there to read.
+      again each time. It stops when the run is done; its answer is there to read.
+    - A command that ends with a failure shows as the task's last error (`tly cron ls`).
     - If the previous run is still working, or waits for a permission, the new run is skipped and
       the list says so.
     - A one-off stays in the list, turned off, after it runs.

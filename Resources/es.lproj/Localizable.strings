@@ -381,7 +381,7 @@
 "Scheduled tasks" = "Tareas programadas";
 "Scheduled tasks: %lld on, %lld off" = "Tareas programadas: %1$lld activas, %2$lld desactivadas";
 "Scheduled tasks of “%@”" = "Tareas programadas de «%@»";
-"Each run starts the task's session in the project, with a clean conversation. Tasks run while the session host is up, also with Terminaly closed." = "Cada ejecución arranca la sesión de la tarea en el proyecto, con la conversación limpia. Las tareas se ejecutan mientras el servicio de sesiones esté en marcha, también con Terminaly cerrado.";
+"Each run starts the task's session in the project, with a clean conversation, and stops it when it is done. Tasks run while the session host is up, also with Terminaly closed." = "Cada ejecución arranca la sesión de la tarea en el proyecto, con la conversación limpia, y la detiene al acabar. Las tareas se ejecutan mientras el servicio de sesiones esté en marcha, también con Terminaly cerrado.";
 "The session host is from an older version" = "El servicio de sesiones es de una versión anterior";
 "Restart it from Settings → General to use scheduled tasks." = "Reinícialo desde Ajustes → General para usar las tareas programadas.";
 "No scheduled tasks" = "Sin tareas programadas";

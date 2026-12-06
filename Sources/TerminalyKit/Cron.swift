@@ -17,6 +17,9 @@ public struct CronJob: Codable, Hashable, Identifiable, Sendable {
     public var command: String
     public var prompt: String?
     public var enabled: Bool
+    /// Leave the session open when the run is done. nil or false: it stops (a scheduled run has nobody
+    /// in front of it; the conversation can be resumed).
+    public var keepOpen: Bool?
     public var createdAt: Date
     /// The session `tly cron add` was run in.
     public var createdBy: UUID?
@@ -28,7 +31,8 @@ public struct CronJob: Codable, Hashable, Identifiable, Sendable {
     public var nextRun: Date?
 
     public init(id: UUID = UUID(), folder: String, title: String, purpose: String, schedule: String? = nil, at: Date? = nil,
-                command: String, prompt: String? = nil, enabled: Bool = true, createdAt: Date = Date(), createdBy: UUID? = nil) {
+                command: String, prompt: String? = nil, enabled: Bool = true, keepOpen: Bool = false,
+                createdAt: Date = Date(), createdBy: UUID? = nil) {
         self.id = id
         self.folder = folder
         self.title = title
@@ -38,6 +42,7 @@ public struct CronJob: Codable, Hashable, Identifiable, Sendable {
         self.command = command
         self.prompt = prompt
         self.enabled = enabled
+        self.keepOpen = keepOpen ? true : nil
         self.createdAt = createdAt
         self.createdBy = createdBy
         self.runs = 0

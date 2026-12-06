@@ -332,6 +332,10 @@ final class Daemon {
         }
         s.onExit = { [weak self] session in
             self?.log("session \(session.id) exited code=\(session.exitCode.map(String.init) ?? "signal")")
+            // A scheduled run whose command failed by itself: the task says so.
+            if session.closeWhenDone, !session.closedByHost, let code = session.exitCode, code != 0 {
+                self?.crons.failed(session.id, error: "the run ended with status \(code)")
+            }
             self?.stopSandbox(of: session)
         }
     }
@@ -363,6 +367,7 @@ final class Daemon {
         }
         let s = HostedSession(id: job.id, command: job.command, cwd: job.folder, queue: queue,
                               title: job.title, prompt: job.prompt, projectPath: job.folder)
+        s.closeWhenDone = job.keepOpen != true
         wire(s)
         guard s.start(cols: 120, rows: 32, hookPort: hooks.port, hookToken: hooks.token) else {
             crons.finished(job.id, error: "spawn failed")

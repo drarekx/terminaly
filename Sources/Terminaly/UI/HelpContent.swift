@@ -128,7 +128,7 @@ enum HelpContent {
             .bullets([
                 "A project with tasks shows a **clock** next to its name, with how many are on. Click it, or choose **Scheduled Tasks…** in the project's **…** menu.",
                 "Each task shows its **purpose**, when it runs, what it runs and its last run. The **switch** turns it on or off; **Run Now** starts it at once; **Delete…** removes it.",
-                "Each run starts the task's own session in the project, with a clean conversation. It is always the same session, started again: its last answer is there to read.",
+                "Each run starts the task's own session in the project, with a clean conversation, and stops it when the agent finishes its turn or the command ends. It is always the same session: its last answer is there to read, and **Resume** continues the conversation. A run that waits for a permission stays open until you answer.",
                 "A run is skipped while the previous one is still working or waits for a permission. If the agent needs a permission, you get the usual notification.",
                 "A task that runs once stays in the list, turned off, after it has run.",
                 "Tasks run with Terminaly closed too, while the Mac is on. After sleep, what came due runs on waking; what a repeating task missed with the Mac off is not made up for.",
@@ -392,7 +392,7 @@ enum HelpContent {
             .bullets([
                 "Un proyecto con tareas muestra un **reloj** junto a su nombre, con cuántas están activas. Púlsalo, o elige **Tareas programadas…** en el menú **…** del proyecto.",
                 "Cada tarea muestra su **propósito**, cuándo se ejecuta, qué ejecuta y su última ejecución. El **interruptor** la activa o la desactiva; **Ejecutar ahora** la arranca al momento; **Eliminar…** la quita.",
-                "Cada ejecución arranca la sesión propia de la tarea en el proyecto, con la conversación limpia. Es siempre la misma sesión, arrancada otra vez: su última respuesta queda ahí para leerla.",
+                "Cada ejecución arranca la sesión propia de la tarea en el proyecto, con la conversación limpia, y la detiene cuando el agente acaba su turno o el comando termina. Es siempre la misma sesión: su última respuesta queda ahí para leerla y **Reanudar** continúa la conversación. Una ejecución que espera un permiso sigue abierta hasta que respondas.",
                 "Una ejecución se salta mientras la anterior sigue trabajando o espera un permiso. Si el agente necesita un permiso, recibes la notificación de siempre.",
                 "Una tarea de una sola vez se queda en la lista, desactivada, después de ejecutarse.",
                 "Las tareas se ejecutan también con Terminaly cerrado, mientras el Mac esté encendido. Tras el reposo, lo que haya vencido se ejecuta al despertar; lo que una tarea repetida se perdió con el Mac apagado no se recupera.",
