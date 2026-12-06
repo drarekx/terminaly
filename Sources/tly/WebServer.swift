@@ -37,7 +37,10 @@ final class WebServer {
     /// Daemon requests a browser may send. `kill` ends the process but keeps the session (it can be started
     /// again); creating goes through the bridge's own commands, and removing or shutting down stays in the app.
     static let allowedRequests: Set<String> = ["hello", "list", "attach", "detach", "resize", "send", "pause", "continue",
-                                               "kill", "stats"]
+                                               "kill", "stats",
+                                               // Scheduled tasks: seen, switched, run and deleted. Never created
+                                               // (`cronAdd`): a task carries a command.
+                                               "cronList", "cronSet", "cronRun", "cronRemove"]
 
     init(config: WebConfig, webRoot: URL) {
         self.config = config
@@ -206,7 +209,8 @@ final class WebServer {
             "sbx": Sandbox.available,
             "workspaces": (state.workspaces ?? []).map { ["id": $0.id.uuidString, "name": $0.name ?? "", "color": $0.color ?? "blue"] },
             "projects": (state.projects ?? []).map {
-                ["id": $0.id.uuidString, "name": $0.name ?? "", "workspaceID": $0.workspaceID?.uuidString ?? ""]
+                // The folder: a scheduled task names its project by it.
+                ["id": $0.id.uuidString, "name": $0.name ?? "", "workspaceID": $0.workspaceID?.uuidString ?? "", "path": $0.path ?? ""]
             },
             "presets": state.presetList.map { ["id": $0.id, "label": $0.label, "command": $0.command] },
             "sessions": (state.sessions ?? []).filter { $0.archived != true }.map { s -> [String: Any] in

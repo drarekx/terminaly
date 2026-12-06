@@ -43,6 +43,18 @@
       sandboxFailed: "Could not reach the sandboxes", sbRunning: "Running", sbStopped: "Stopped",
       sandboxSession: "session: {title}", sandboxNoSession: "no session", sbDelete: "Delete", close: "Close",
       projectActions: "Project actions",
+      crons: "Scheduled tasks…", cronsTitle: "Scheduled tasks · {name}", cronsCount: "Scheduled tasks: {n} on",
+      cronsNone: "No scheduled tasks in this project. Ask an agent in it to do something at a given time, or every so often: it creates the task with `tly cron add`.",
+      cronsNote: "Each run starts the task's session in the project, with a clean conversation. Tasks run while the session host is up.",
+      cronsOld: "The session host running now is older than this page and knows nothing about scheduled tasks. Restart it to use them.",
+      cronFailed: "Could not change the task", cronOn: "Run “{title}” on schedule",
+      cronRun: "Run Now", cronShow: "Show Session", cronDelete: "Delete…",
+      confirmCronRemove: "Delete the scheduled task “{title}”? It will not run again. Its session stays.",
+      cronOnce: "Once, {when}", cronEveryMinute: "Every minute", cronEveryMinutes: "Every {n} minutes",
+      cronHourly: "Every hour at minute {n}", cronEveryHours: "Every {n} hours", cronDaily: "Every day at {time}",
+      cronWeekdays: "Weekdays at {time}", cronWeekends: "Weekends at {time}", cronWeekly: "Every {day} at {time}",
+      cronMonthly: "Day {n} of every month at {time}",
+      cronNext: "next {when}", cronLast: "last run {when}", cronRuns: "runs: {n}", cronOff: "off", cronLastError: "Last run: {error}",
       confirmSandboxRemove: "Delete the sandbox “{name}”? Everything inside it that is not in the project folder is lost.",
     },
     es: {
@@ -75,6 +87,18 @@
       sandboxFailed: "No se ha podido consultar los sandboxes", sbRunning: "En marcha", sbStopped: "Detenido",
       sandboxSession: "sesión: {title}", sandboxNoSession: "sin sesión", sbDelete: "Eliminar", close: "Cerrar",
       projectActions: "Acciones del proyecto",
+      crons: "Tareas programadas…", cronsTitle: "Tareas programadas · {name}", cronsCount: "Tareas programadas: {n} activas",
+      cronsNone: "No hay tareas programadas en este proyecto. Pide a un agente del proyecto que haga algo a una hora concreta, o cada cierto tiempo: él crea la tarea con `tly cron add`.",
+      cronsNote: "Cada ejecución arranca la sesión de la tarea en el proyecto, con la conversación limpia. Las tareas se ejecutan mientras el servicio de sesiones está en marcha.",
+      cronsOld: "El servicio de sesiones en marcha es anterior a esta página y no conoce las tareas programadas. Reinícialo para usarlas.",
+      cronFailed: "No se ha podido cambiar la tarea", cronOn: "Ejecutar «{title}» a su hora",
+      cronRun: "Ejecutar ahora", cronShow: "Ver sesión", cronDelete: "Eliminar…",
+      confirmCronRemove: "¿Eliminar la tarea programada «{title}»? No volverá a ejecutarse. Su sesión se queda.",
+      cronOnce: "Una vez, {when}", cronEveryMinute: "Cada minuto", cronEveryMinutes: "Cada {n} minutos",
+      cronHourly: "Cada hora en el minuto {n}", cronEveryHours: "Cada {n} horas", cronDaily: "Todos los días a las {time}",
+      cronWeekdays: "De lunes a viernes a las {time}", cronWeekends: "Sábados y domingos a las {time}", cronWeekly: "Cada {day} a las {time}",
+      cronMonthly: "El día {n} de cada mes a las {time}",
+      cronNext: "próxima {when}", cronLast: "última {when}", cronRuns: "ejecuciones: {n}", cronOff: "desactivada", cronLastError: "Última ejecución: {error}",
       confirmSandboxRemove: "¿Eliminar el sandbox «{name}»? Se pierde todo lo que haya dentro y no esté en la carpeta del proyecto.",
     },
   };
@@ -342,6 +366,7 @@
           if (current) open(current);
         });
         pollStats();
+        loadCrons();
         break;
       case "catalog":
         catalog = msg.catalog || catalog;
@@ -410,6 +435,10 @@
       case "resized":
         if (msg.id === attached) adoptSize(msg.cols, msg.rows);
         return;
+      case "crons":
+        crons = msg.crons || [];
+        refreshCrons();
+        break;
       case "removed":
         live.delete(msg.id);
         refreshCatalogSoon();
@@ -732,9 +761,23 @@
         add.onclick = (ev) => { ev.stopPropagation(); openPresetMenu(add, g); };
         head.append(add);
       }
-      if (g.id && catalog.sbx) {
-        // Projects themselves are managed in the app; here only what the app has no place for yet.
-        const actions = () => [{ label: t("sandboxes"), run: () => openSandboxes(g) }];
+      if (g.id) {
+        const tasks = cronsOf(g.id);
+        if (tasks.length) {
+          const on = tasks.filter((c) => c.enabled).length;
+          const clock = el("button", "icon-btn cron-count");
+          clock.innerHTML = clockIcon;
+          clock.append(String(on));
+          clock.title = t("cronsCount", { n: on });
+          clock.setAttribute("aria-label", `${t("cronsCount", { n: on })}: ${g.name}`);
+          clock.onclick = (ev) => { ev.stopPropagation(); openCrons(g); };
+          head.append(clock);
+        }
+        // Projects themselves are managed elsewhere; here only what belongs to one project.
+        const actions = () => [
+          { label: t("crons"), run: () => openCrons(g) },
+          ...(catalog.sbx ? [{ label: t("sandboxes"), run: () => openSandboxes(g) }] : []),
+        ];
         // A button too: a touch screen has no right click.
         const more = el("button", "icon-btn");
         more.innerHTML = moreIcon;
@@ -962,6 +1005,136 @@
     }
     showMenu(`p:${group.id}`, `${t("newIn")} ${group.name}`, items, anchor);
   }
+
+  // MARK: Scheduled tasks
+
+  // What the session host keeps: every project's tasks, sent again whole after each change.
+  let crons = [];
+  let cronsOld = false;
+  let cronsFor = null;
+  let cronError = null;
+  const clockIcon = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.8V8l2.1 1.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  function loadCrons() {
+    send({ type: "cronList" }, (r) => {
+      // A host from before scheduled tasks answers "unknown request".
+      cronsOld = !!r.error;
+      crons = r.crons || [];
+      refreshCrons();
+    });
+  }
+
+  function refreshCrons() {
+    render();
+    if ($("crons-dialog").open) drawCrons();
+  }
+
+  // A task names its project by its folder.
+  function cronsOf(projectID) {
+    const path = (catalog.projects || []).find((p) => p.id === projectID)?.path;
+    return path ? crons.filter((c) => c.folder === path) : [];
+  }
+
+  // The host sends dates as seconds since 2001.
+  const cronDate = (v) => (v == null ? null : new Date((v + 978307200) * 1000));
+  const cronWhen = (d) => d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+  // The schedule in words for the common shapes; otherwise the expression itself.
+  function cronSummary(job) {
+    if (job.at != null) return t("cronOnce", { when: cronWhen(cronDate(job.at)) });
+    const schedule = job.schedule || "";
+    const f = schedule.trim().split(/\s+/);
+    if (f.length !== 5 || f[3] !== "*") return schedule;
+    const [minute, hour, day, , weekday] = f;
+    const int = (v) => (/^\d+$/.test(v) ? Number(v) : null);
+    const every = (v) => (/^\*\/\d+$/.test(v) ? Number(v.slice(2)) : null);
+    if (hour === "*" && day === "*" && weekday === "*") {
+      if (minute === "*") return t("cronEveryMinute");
+      if (every(minute) != null) return t("cronEveryMinutes", { n: every(minute) });
+      if (int(minute) != null) return t("cronHourly", { n: int(minute) });
+      return schedule;
+    }
+    if (minute === "0" && every(hour) != null && day === "*" && weekday === "*") return t("cronEveryHours", { n: every(hour) });
+    const m = int(minute), h = int(hour);
+    if (m == null || h == null || h > 23 || m > 59) return schedule;
+    const time = new Date(2001, 0, 1, h, m).toLocaleTimeString(undefined, { timeStyle: "short" });
+    if (day === "*" && weekday === "*") return t("cronDaily", { time });
+    if (day === "*" && weekday === "1-5") return t("cronWeekdays", { time });
+    if (day === "*" && ["0,6", "6,0", "6,7"].includes(weekday)) return t("cronWeekends", { time });
+    if (day === "*" && int(weekday) != null && int(weekday) <= 7) {
+      // 2001-01-07 was a Sunday, cron's 0. Named in the page's language: it goes inside a sentence.
+      const name = new Date(2001, 0, 7 + (int(weekday) % 7)).toLocaleDateString(lang, { weekday: "long" });
+      return t("cronWeekly", { day: name, time });
+    }
+    if (weekday === "*" && int(day) != null) return t("cronMonthly", { n: int(day), time });
+    return schedule;
+  }
+
+  function cronTiming(job) {
+    const summary = cronSummary(job);
+    const parts = [summary];
+    if (job.schedule && job.schedule !== summary) parts.push(job.schedule);
+    if (!job.enabled) parts.push(t("cronOff"));
+    // A one-off already says when.
+    else if (job.nextRun != null && job.at == null) parts.push(t("cronNext", { when: cronWhen(cronDate(job.nextRun)) }));
+    if (job.lastRun != null) parts.push(t("cronLast", { when: cronWhen(cronDate(job.lastRun)) }));
+    if (job.runs > 0) parts.push(t("cronRuns", { n: job.runs }));
+    return parts.join(" · ");
+  }
+
+  function openCrons(group) {
+    cronsFor = group.id;
+    cronError = null;
+    $("crons-title").textContent = t("cronsTitle", { name: group.name });
+    drawCrons();
+    $("crons-dialog").showModal();
+    loadCrons();
+  }
+
+  function drawCrons() {
+    const body = $("crons-body");
+    body.replaceChildren();
+    if (cronsOld) return body.append(el("p", "error", t("cronsOld")));
+    if (cronError) body.append(el("p", "error", `${t("cronFailed")}: ${cronError}`));
+    const tasks = cronsOf(cronsFor);
+    if (!tasks.length) body.append(el("p", "changes-note", t("cronsNone")));
+    const act = (type, job, extra) => send({ type, id: job.id, ...extra }, (r) => {
+      cronError = r.error || null;
+      drawCrons();
+    });
+    for (const job of tasks) {
+      const item = el("div", job.enabled ? "cron-row" : "cron-row off");
+      const toggle = el("input");
+      toggle.type = "checkbox";
+      toggle.checked = !!job.enabled;
+      toggle.setAttribute("aria-label", t("cronOn", { title: job.title }));
+      toggle.onchange = () => act("cronSet", job, { enabled: toggle.checked });
+      const text = el("div", "row-text");
+      text.append(el("span", "row-title", job.title));
+      if (job.purpose) text.append(el("span", "cron-purpose", job.purpose));
+      text.append(el("span", "changes-note", cronTiming(job)));
+      text.append(el("span", "cron-what", job.prompt ? `${job.command} “${job.prompt}”` : job.command));
+      if (job.lastError) text.append(el("p", "error", t("cronLastError", { error: job.lastError })));
+      const buttons = el("div", "cron-actions");
+      const run = el("button", "secondary", t("cronRun"));
+      run.onclick = () => act("cronRun", job);
+      buttons.append(run);
+      // A run is a session with the task's id.
+      if (known(job.id)) {
+        const show = el("button", "secondary", t("cronShow"));
+        show.onclick = () => { $("crons-dialog").close(); select(job.id); };
+        buttons.append(show);
+      }
+      const remove = el("button", "secondary danger", t("cronDelete"));
+      remove.onclick = () => { if (confirm(t("confirmCronRemove", { title: job.title }))) act("cronRemove", job); };
+      buttons.append(remove);
+      text.append(buttons);
+      item.append(toggle, text);
+      body.append(item);
+    }
+  }
+
+  $("crons-close").onclick = () => $("crons-dialog").close();
 
   // MARK: Sandboxes
 
