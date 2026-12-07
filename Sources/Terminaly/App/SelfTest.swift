@@ -349,6 +349,10 @@ enum SelfTest {
         // app adopts; running it again restarts that same session; on/off and delete reach the app as events.
         if !(await cronRunChecks(store)) { return finish(false, "scheduled tasks") }
 
+        // 9e. What the web page asks of the app (`tly web` cannot write state.json): a note in the state
+        // folder deletes a saved session and adds a project, and the app picks it up by itself.
+        if !(await webChangesChecks(store, project: project)) { return finish(false, "web changes") }
+
         // 10. Reconnecting with several sessions whose replay buffers are full: the app attaches them all at
         // once and the replies (2 MB each) pile up past the host's backlog limit before it reads them.
         // Replays must not get the app dropped, or every session shows as exited.
@@ -664,6 +668,29 @@ enum SelfTest {
         store.stop(job.id)
         print("9d cron: ran=\(ran) adopted=\(adopted) spent=\(spent) refused=\(refused) again=\(again) oneSession=\(one) recurring=\(rec.code == 0 && off && on) failed=\(failed) hungUp=\(hungUp) keepOpen=\(stays) removed=\(removed)")
         return ran && adopted && spent && refused && again && one && rec.code == 0 && off && on && failed && hungUp && stays && removed
+    }
+
+    private static func webChangesChecks(_ store: AppStore, project: Project) async -> Bool {
+        let doomed = Session(id: UUID(), projectID: project.id, title: "Doomed", command: "", symbol: "terminal", createdAt: Date())
+        store.sessions.append(doomed)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tly-web-\(UUID().uuidString)").path
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let added = WebChanges.NewProject(path: folder, name: "From the web", workspaceID: store.workspaces.first?.id)
+        WebChanges.update {
+            $0.deleted = [doomed.id]
+            // A folder that already is a project is not added twice.
+            $0.projects = [added, WebChanges.NewProject(path: project.path)]
+        }
+        let before = store.projects.count
+        let applied = await waitUntil(3) { store.session(doomed.id) == nil && store.project(added.id) != nil }
+        let p = store.project(added.id)
+        let placed = p?.name == "From the web" && p?.path == folder && p?.workspaceID == store.workspaces.first?.id
+        let once = store.projects.count == before + 1
+        let cleared = await waitUntil(2) { !FileManager.default.fileExists(atPath: WebChanges.url.path) }
+        if let p { store.removeProject(p) }
+        print("9e web changes: applied=\(applied) placed=\(placed) once=\(once) cleared=\(cleared)")
+        return applied && placed && once && cleared
     }
 
     private static func toolActivityChecks() -> Bool {

@@ -30,12 +30,30 @@
   </form>
 </div>
 
+<dialog id="project-dialog" class="dialog">
+  <form id="project-form" class="login-card" method="dialog">
+    <h1 data-i18n="addProject">Add project</h1>
+    <p data-i18n="addProjectHelp">Folder on the Mac where its sessions will start. It goes to the workspace shown here. A new folder is created if you confirm.</p>
+    <input id="project-path" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="~/project" list="project-dirs" required>
+    <datalist id="project-dirs"></datalist>
+    <input id="project-name" type="text" autocomplete="off" data-i18n-placeholder="projectNamePlaceholder" placeholder="Name (optional)">
+    <p id="project-error" class="error" hidden></p>
+    <div class="dialog-buttons">
+      <button type="button" id="project-cancel" class="secondary" data-i18n="cancel">Cancel</button>
+      <button type="submit" class="primary" data-i18n="add">Add</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="app" class="app" hidden>
   <aside id="sidebar" class="sidebar">
     <header class="sidebar-head">
       <img src="icon.svg" alt="" width="22" height="22">
       <span class="brand">Terminaly</span>
       <span id="conn" class="conn" data-state="connecting"></span>
+      <button id="add-project" class="icon-btn" hidden aria-label="Add project" data-i18n-label="addProject" data-i18n-title="addProject">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
+      </button>
     </header>
     <div class="workspace-pick">
       <select id="workspace" aria-label="Workspace" data-i18n-label="workspace"></select>

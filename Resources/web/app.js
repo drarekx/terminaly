@@ -16,7 +16,7 @@
     en: {
       loginHelp: "Enter the access token or password from Terminaly → Settings → Web on your Mac.",
       tokenPlaceholder: "Access token or password", connect: "Connect", logout: "Sign out", help: "Help", sessions: "Sessions",
-      empty: "Pick a session.", noSessions: "No projects yet. Add one in Terminaly on the Mac.",
+      empty: "Pick a session.", noSessions: "No projects yet. Add one with the + button above.",
       permission: "Needs your permission", allow: "Allow", deny: "Deny", pause: "Pause", resume: "Resume",
       badToken: "That token or password is not valid.", reconnecting: "Reconnecting…",
       starting: "Starting", working: "Working", idle: "Ready", needsInput: "Needs input", paused: "Paused", exited: "Exited",
@@ -30,6 +30,13 @@
       oneSession: "1 session", nSessions: "{n} sessions", runningPaused: "{r} running · {p} paused",
       noRunning: "No running sessions", host: "Session host (tly)",
       pauseIdle: "Pause idle sessions ({n})",
+      addProject: "Add project", addProjectHelp: "Folder on the Mac where its sessions will start. It goes to the workspace shown here. A new folder is created if you confirm.",
+      confirmCreateFolder: "This folder does not exist. Create it?",
+      projectNamePlaceholder: "Name (optional)", add: "Add", cancel: "Cancel",
+      deleteSession: "Delete",
+      confirmDelete: "Delete “{title}”? It is removed from Terminaly on the Mac too, and its conversation can no longer be resumed from there.",
+      confirmDeleteRunning: "It is running and will be stopped.",
+      confirmDeleteWorkers: "Its workers ({n}) are deleted with it.",
       confirmStop: "Stop “{title}”? It is working or waiting for your answer. A saved conversation can be resumed later.",
       resizedBar: "Sized for another screen", fitHere: "Fit Here",
       resourcesNote: "Pausing stops all CPU use and keeps the session as it is; its memory stays allocated. To free memory, stop the session: Claude conversations can be resumed later.",
@@ -60,7 +67,7 @@
     es: {
       loginHelp: "Escribe el token de acceso o la contraseña de Terminaly → Ajustes → Web de tu Mac.",
       tokenPlaceholder: "Token de acceso o contraseña", connect: "Conectar", logout: "Cerrar sesión", help: "Ayuda", sessions: "Sesiones",
-      empty: "Elige una sesión.", noSessions: "Aún no hay proyectos. Añade uno en Terminaly en el Mac.",
+      empty: "Elige una sesión.", noSessions: "Aún no hay proyectos. Añade uno con el botón + de arriba.",
       permission: "Necesita tu permiso", allow: "Permitir", deny: "Denegar", pause: "Pausar", resume: "Reanudar",
       badToken: "El token o la contraseña no son válidos.", reconnecting: "Reconectando…",
       starting: "Arrancando", working: "Trabajando", idle: "Listo", needsInput: "Pide respuesta", paused: "En pausa", exited: "Terminado",
@@ -74,6 +81,13 @@
       oneSession: "1 sesión", nSessions: "{n} sesiones", runningPaused: "{r} en marcha · {p} en pausa",
       noRunning: "No hay sesiones en marcha", host: "Servicio de sesiones (tly)",
       pauseIdle: "Pausar sesiones inactivas ({n})",
+      addProject: "Añadir proyecto", addProjectHelp: "Carpeta del Mac donde arrancarán sus sesiones. Va al espacio que se ve aquí. Si la carpeta es nueva, se crea al confirmar.",
+      confirmCreateFolder: "Esta carpeta no existe. ¿Crearla?",
+      projectNamePlaceholder: "Nombre (opcional)", add: "Añadir", cancel: "Cancelar",
+      deleteSession: "Eliminar",
+      confirmDelete: "¿Eliminar «{title}»? Se quita también de Terminaly en el Mac y su conversación ya no se podrá reanudar desde ahí.",
+      confirmDeleteRunning: "Está en marcha y se detendrá.",
+      confirmDeleteWorkers: "Sus workers ({n}) se eliminan con ella.",
       confirmStop: "¿Detener «{title}»? Está trabajando o esperando tu respuesta. Si tiene conversación guardada, se puede reanudar después.",
       resizedBar: "Ajustado a otra pantalla", fitHere: "Ajustar aquí",
       resourcesNote: "Pausar detiene todo el uso de CPU y deja la sesión tal cual; la memoria sigue ocupada. Para liberarla, detén la sesión: las conversaciones de Claude se pueden reanudar después.",
@@ -371,6 +385,25 @@
       case "catalog":
         catalog = msg.catalog || catalog;
         render();
+        break;
+      case "dirs":
+        // Late replies for an older text would replace the suggestions for what is typed now.
+        if (msg.path === $("project-path").value) {
+          $("project-dirs").replaceChildren(...msg.dirs.map((d) => Object.assign(document.createElement("option"), { value: d })));
+        }
+        break;
+      case "projectAdded":
+        if (msg.missing) {
+          if (confirm(t("confirmCreateFolder") + "\n" + msg.path)) addProject(true);
+        } else if (msg.error) {
+          $("project-error").textContent = msg.error;
+          $("project-error").hidden = false;
+        } else {
+          $("project-dialog").close();
+        }
+        break;
+      case "failed":
+        showError(msg.error || "?");
         break;
       case "started":
         // Workers brought back by their parent start in the background: no error toast, no selection.
@@ -719,6 +752,7 @@
     groups = allGroupKeys.map((k) => groupOf.get(k))
       .filter((g) => !workspace || (g.id && g.workspaceID === workspace));
 
+    $("add-project").hidden = !catalog.manage;
     if (groups.length === 0) list.append(el("p", "none", t("noSessions")));
     for (const g of groups) {
       const key = groupKey(g);
@@ -901,8 +935,45 @@
       if (v.resumable) items.push({ label: t("resumeConversation"), run: () => { select(id); start(id, true); } });
       items.push({ label: v.resumable ? t("startFresh") : t("start"), run: () => { select(id); start(id, false); } });
     }
+    // Only a session the app has saved: the app is who forgets it.
+    if (catalog.manage && saved(id)) {
+      if (items.length) items.push("-");
+      items.push({ label: t("deleteSession"), danger: true, run: () => deleteSession(id) });
+    }
     return items;
   }
+
+  function deleteSession(id) {
+    const v = view(id);
+    const team = workerIDs(id);
+    const text = [t("confirmDelete", { title: v.title })];
+    if (v.running || team.some((w) => view(w).running)) text.push(t("confirmDeleteRunning"));
+    if (team.length) text.push(t("confirmDeleteWorkers", { n: team.length }));
+    if (confirm(text.join(" "))) command({ type: "deleteSession", id });
+  }
+
+  function addProject(create) {
+    command({ type: "addProject", path: $("project-path").value.trim(), name: $("project-name").value.trim(), workspaceID: workspace, create });
+  }
+
+  function suggestFolders() {
+    command({ type: "listDirs", path: $("project-path").value });
+  }
+
+  $("add-project").onclick = () => {
+    $("project-form").reset();
+    $("project-error").hidden = true;
+    $("project-path").value = "~/";
+    $("project-dialog").showModal();
+    suggestFolders();
+  };
+  $("project-path").oninput = suggestFolders;
+  $("project-cancel").onclick = () => $("project-dialog").close();
+  $("project-form").onsubmit = (ev) => {
+    ev.preventDefault();
+    $("project-error").hidden = true;
+    addProject(false);
+  };
 
   let menuOwner = null;
 

@@ -25,7 +25,9 @@
         { only: "server", ul: [
           "**+** in the header adds a project: a folder on the server. The **…** of a project removes it (the folder is not touched).",
         ] },
-        { only: "mac", p: "Projects and workspaces are added, renamed and removed in the Mac app." },
+        { only: "mac", ul: [
+          "**+** in the header adds a project: a folder on the Mac, in the workspace shown here. Renaming and removing projects, and workspaces, are in the Mac app.",
+        ] },
         { h: "What the colours mean" },
         { keys: [
           ["Blue", "Working. The line under the name says what it is doing: `Edit app.js`, `Bash: npm test`."],
@@ -59,7 +61,10 @@
           ["Pin · Unpin", "Pinned sessions go first in their project."],
           ["Delete", "Forget a stopped session. Its conversation can no longer be resumed from here."],
         ] },
-        { only: "mac", p: "Renaming, archiving, deleting, worktrees, Show Changes and sending to several sessions are in the Mac app." },
+        { only: "mac", keys: [
+          ["Delete", "Remove the session, here and in the Mac app. It asks first. A running one is stopped, and its workers go with it."],
+        ] },
+        { only: "mac", p: "Renaming, archiving, worktrees, Show Changes and sending to several sessions are in the Mac app." },
         { only: "server", h: "Send to several sessions" },
         { only: "server", p: "The arrow button in the header sends one prompt to several running sessions. Tick them, or name them in the text:" },
         { only: "server", code: "@api @web run the tests and tell me what fails" },
@@ -235,7 +240,9 @@
         { only: "server", ul: [
           "El **+** de la cabecera añade un proyecto: una carpeta del servidor. El **…** de un proyecto lo quita (la carpeta no se toca).",
         ] },
-        { only: "mac", p: "Los proyectos y los espacios se añaden, renombran y quitan en la app del Mac." },
+        { only: "mac", ul: [
+          "El **+** de la cabecera añade un proyecto: una carpeta del Mac, en el espacio que se ve aquí. Renombrar y quitar proyectos, y los espacios, están en la app del Mac.",
+        ] },
         { h: "Qué significan los colores" },
         { keys: [
           ["Azul", "Trabajando. La línea bajo el nombre dice qué hace: `Edit app.js`, `Bash: npm test`."],
@@ -269,7 +276,10 @@
           ["Fijar · Soltar", "Las sesiones fijadas van primero en su proyecto."],
           ["Eliminar", "Olvida una sesión detenida. Su conversación ya no se puede reanudar desde aquí."],
         ] },
-        { only: "mac", p: "Renombrar, archivar, eliminar, worktrees, Ver cambios y enviar a varias sesiones están en la app del Mac." },
+        { only: "mac", keys: [
+          ["Eliminar", "Quita la sesión, aquí y en la app del Mac. Pregunta antes. Si está en marcha se detiene, y sus workers se van con ella."],
+        ] },
+        { only: "mac", p: "Renombrar, archivar, worktrees, Ver cambios y enviar a varias sesiones están en la app del Mac." },
         { only: "server", h: "Enviar a varias sesiones" },
         { only: "server", p: "El botón de la flecha en la cabecera envía un prompt a varias sesiones en marcha. Márcalas, o nómbralas en el texto:" },
         { only: "server", code: "@api @web ejecutad los tests y decidme qué falla" },

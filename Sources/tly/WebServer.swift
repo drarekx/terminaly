@@ -207,6 +207,8 @@ final class WebServer {
         return [
             // Docker sandboxes, only where sbx is installed.
             "sbx": Sandbox.available,
+            // The page may add projects and delete saved sessions (the app applies it: WebChanges).
+            "manage": true,
             "workspaces": (state.workspaces ?? []).map { ["id": $0.id.uuidString, "name": $0.name ?? "", "color": $0.color ?? "blue"] },
             "projects": (state.projects ?? []).map {
                 // The folder: a scheduled task names its project by it.
@@ -364,9 +366,91 @@ final class WebBridge {
         case "sandboxes", "sandboxOpen", "sandboxStop", "sandboxRemove":
             guard Sandbox.available else { return sendJSON(["type": "sandboxes", "error": "sandboxes are not available"]) }
             sandboxes(type, obj, cols: cols, rows: rows)
+        case "addProject":
+            addProject(obj, server: server)
+        case "deleteSession":
+            deleteSession(obj, server: server)
+        case "listDirs":
+            let typed = obj["path"] as? String ?? ""
+            sendJSON(["type": "dirs", "path": typed, "dirs": Self.folders(matching: typed)])
         default:
             break
         }
+    }
+
+    /// Folders that complete a path being typed, written the way it was typed (`~` kept).
+    /// No more than a shell on the same Mac already shows.
+    static func folders(matching typed: String, limit: Int = 40) -> [String] {
+        guard typed.hasPrefix("/") || typed.hasPrefix("~") else { return [] }
+        let cut = typed.lastIndex(of: "/").map { typed.index(after: $0) } ?? typed.endIndex
+        let shown = cut == typed.endIndex && !typed.hasSuffix("/") ? typed + "/" : String(typed[..<cut])
+        let prefix = cut == typed.endIndex ? "" : String(typed[cut...]).lowercased()
+        let dir = (shown as NSString).expandingTildeInPath
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir) else { return [] }
+        var found: [String] = []
+        for name in names.sorted(by: { $0.lowercased() < $1.lowercased() }) {
+            guard name.lowercased().hasPrefix(prefix), prefix.hasPrefix(".") || !name.hasPrefix(".") else { continue }
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: dir + "/" + name, isDirectory: &isDir), isDir.boolValue else { continue }
+            found.append(shown + name)
+            if found.count == limit { break }
+        }
+        return found
+    }
+
+    /// The app owns state.json, so the project is noted in `WebChanges` and the app adds it.
+    private func addProject(_ obj: [String: Any], server: WebServer) {
+        let typed = (obj["path"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        // A relative path would land wherever this process happens to run.
+        guard typed.hasPrefix("/") || typed.hasPrefix("~") else {
+            return sendJSON(["type": "projectAdded", "error": "Use a full path, or one that starts with ~"])
+        }
+        // Tidied by hand: Foundation's standardizing drops `/private` only once the folder exists, so
+        // the same folder would get two names (before and after creating it).
+        var parts: [Substring] = []
+        for part in (typed as NSString).expandingTildeInPath.split(separator: "/") where part != "." {
+            if part == ".." { _ = parts.popLast() } else { parts.append(part) }
+        }
+        let path = "/" + parts.joined(separator: "/")
+        var isDir: ObjCBool = false
+        if !FileManager.default.fileExists(atPath: path, isDirectory: &isDir) {
+            // The page asks before sending `create`.
+            guard obj["create"] as? Bool == true else {
+                return sendJSON(["type": "projectAdded", "missing": true, "path": path, "error": "Not a folder on this Mac: \(path)"])
+            }
+            do {
+                try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+            } catch {
+                return sendJSON(["type": "projectAdded", "error": "Could not create \(path): \(error.localizedDescription)"])
+            }
+            server.log("folder created: \(path)")
+        } else if !isDir.boolValue {
+            return sendJSON(["type": "projectAdded", "error": "Not a folder on this Mac: \(path)"])
+        }
+        let name = (obj["name"] as? String).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0.trimmingCharacters(in: .whitespaces) }
+        let state = AppStateFile.load()
+        if !(state.projects ?? []).contains(where: { $0.path == path }) {
+            let workspace = (obj["workspaceID"] as? String).flatMap(UUID.init(uuidString:))
+                .flatMap { id in state.workspaces?.contains { $0.id == id } == true ? id : nil }
+            WebChanges.update { $0.projects = ($0.projects ?? []) + [WebChanges.NewProject(path: path, name: name, workspaceID: workspace)] }
+            server.log("project added: \(path)")
+        }
+        sendJSON(["type": "projectAdded"])
+        sendJSON(["type": "catalog", "catalog": server.catalog()])
+    }
+
+    /// Only a session the app has saved. The host ends its process now; the app forgets it (and, as
+    /// when it is deleted there, its workers) when it reads `WebChanges`.
+    private func deleteSession(_ obj: [String: Any], server: WebServer) {
+        guard let id = (obj["id"] as? String).flatMap(UUID.init(uuidString:)),
+              AppStateFile.load().sessions?.contains(where: { $0.id == id }) == true else {
+            return sendJSON(["type": "failed", "error": "unknown session"])
+        }
+        WebChanges.update { $0.deleted = ($0.deleted ?? []) + [id] }
+        daemonWriter?.send(Frame.json(Message(type: "remove", reqID: nextInternalID, id: id)))
+        nextInternalID -= 1
+        server.log("session deleted: \(id.uuidString)")
+        sendJSON(["type": "catalog", "catalog": server.catalog()])
     }
 
     /// Lists the MCP servers Claude Code starts in a saved session's folder and, for `mcpSet`,
@@ -759,7 +843,20 @@ struct AppStateFile: Decodable {
         let url = TerminalyPaths.stateDir.appendingPathComponent("state.json")
         guard let data = try? Data(contentsOf: url),
               let state = try? JSONDecoder().decode(AppStateFile.self, from: data) else {
-            return AppStateFile()
+            return AppStateFile().merged(with: WebChanges.load())
+        }
+        return state.merged(with: WebChanges.load())
+    }
+
+    /// The state as it will be once the app has applied what the page asked for.
+    func merged(with changes: WebChanges) -> AppStateFile {
+        guard !changes.isEmpty else { return self }
+        var state = self
+        let gone = Set(changes.deleted ?? [])
+        if !gone.isEmpty { state.sessions = state.sessions?.filter { !gone.contains($0.id) } }
+        for p in changes.projects ?? [] where !(state.projects ?? []).contains(where: { $0.path == p.path }) {
+            state.projects = (state.projects ?? []) + [Project(id: p.id, name: p.name ?? (p.path as NSString).lastPathComponent,
+                                                               path: p.path, workspaceID: p.workspaceID ?? state.workspaces?.first?.id)]
         }
         return state
     }

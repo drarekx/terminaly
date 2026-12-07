@@ -145,6 +145,43 @@ try:
     ws.send(json.dumps({"type": "start", "id": orphan, "resume": False})); gone = text("started")
     check("a session whose sandbox is gone does not start",
           gone.get("id") == orphan and "no longer exists" in (gone.get("error") or "") and orphan not in daemon_list())
+
+    # The app owns state.json: deleting a session and adding a project are notes for it (web-changes.json),
+    # and the catalog already shows them applied.
+    def catalog_after(kind=None):
+        if kind: text(kind)
+        return text("catalog").get("catalog", {})
+    def notes():
+        try: return json.load(open(f"{state}/web-changes.json"))
+        except OSError: return {}
+    check("the catalog lets the page manage projects and sessions", cat.get("manage") is True)
+    ws.send(json.dumps({"type": "deleteSession", "id": saved})); after = catalog_after()
+    check("deleting a saved session hides it, ends it in the host and leaves a note for the app",
+          saved not in [x["id"] for x in after.get("sessions", [])] and saved in notes().get("deleted", [])
+          and saved not in daemon_list())
+    ws.send(json.dumps({"type": "start", "id": saved, "resume": False}))
+    check("a deleted session no longer starts", bool(text("started").get("error")))
+    ws.send(json.dumps({"type": "deleteSession", "id": str(uuid.uuid4()).upper()}))
+    check("an unknown session is not noted", bool(text("failed").get("error")) and len(notes().get("deleted", [])) == 1)
+
+    extra = os.path.join(folder, "sub", "new project")
+    ws.send(json.dumps({"type": "addProject", "path": "relative/path"}))
+    check("a relative path is refused", bool(text("projectAdded").get("error")))
+    ws.send(json.dumps({"type": "addProject", "path": extra})); missing = text("projectAdded")
+    check("a folder that does not exist asks first", missing.get("missing") is True and not os.path.exists(extra))
+    ws.send(json.dumps({"type": "addProject", "path": extra + "/", "name": "Extra", "create": True})); after = catalog_after("projectAdded")
+    mine = [x for x in after.get("projects", []) if x["path"] == extra]
+    check("adding a project creates the folder, shows it and leaves a note for the app",
+          os.path.isdir(extra) and len(mine) == 1 and mine[0]["name"] == "Extra"
+          and [x["path"] for x in notes().get("projects", [])] == [extra])
+    ws.send(json.dumps({"type": "addProject", "path": extra})); after = catalog_after("projectAdded")
+    ws.send(json.dumps({"type": "addProject", "path": folder})); after = catalog_after("projectAdded")
+    check("a folder that already is a project is not added twice",
+          len(after.get("projects", [])) == 2 and len(notes().get("projects", [])) == 1)
+    ws.send(json.dumps({"type": "new", "projectID": mine[0]["id"] if mine else "", "presetID": "default-shell"})); made = text("started")
+    check("a session starts in the project just added", not made.get("error") and daemon_list().get(made.get("id"), {}).get("cwd") == extra)
+    ws.send(json.dumps({"type": "listDirs", "path": folder + "/s"}))
+    check("folders are suggested while typing", text("dirs").get("dirs") == [folder + "/sub"])
     check("the bridge never writes state.json", open(f"{state}/state.json").read() == before)
     ws.send(struct.pack(">H", 1000), opcode=8)
 except Exception as e:

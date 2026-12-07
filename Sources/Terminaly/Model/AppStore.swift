@@ -52,6 +52,7 @@ final class AppStore {
     @ObservationIgnored let terminals = TerminalRegistry()
     @ObservationIgnored let resources = ResourceMonitor()
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored var webChangesSource: DispatchSourceFileSystemObject?
 
     private init() {
         load()
@@ -93,6 +94,9 @@ final class AppStore {
     func connectToHost(completion: (() -> Void)? = nil) {
         terminals.connect { [weak self] infos in
             guard let self else { return }
+            // Before adopting: a session started from the page in a project added there belongs to it.
+            self.applyWebChanges()
+            self.watchWebChanges()
             for info in infos where info.running { self.adopt(info) }
             self.scheduleSave()
             self.refreshCrons()
