@@ -370,6 +370,8 @@ final class WebBridge {
             addProject(obj, server: server)
         case "deleteSession":
             deleteSession(obj, server: server)
+        case "restartHost":
+            requestRestart(cols: cols, rows: rows)
         case "listDirs":
             let typed = obj["path"] as? String ?? ""
             sendJSON(["type": "dirs", "path": typed, "dirs": Self.folders(matching: typed)])
@@ -575,12 +577,91 @@ final class WebBridge {
         }
     }
 
+    // MARK: Restarting the session host
+
+    /// What the host was running, to start it again afterwards.
+    private struct Resumable { var info: SessionInfo; var command: String }
+    private var restarting = false
+    private var resumeAfterRestart: [Resumable] = []
+    private var restartSize = (cols: 120, rows: 32)
+    private var internalReplies: [Int: (Message) -> Void] = [:]
+    private var quietCreates: Set<Int> = []
+
+    /// The way to load a new `tly` after an update when nobody is at the Mac. The app does it when it
+    /// runs (it also has to reconnect, and replaces this bridge): it gets a moment to take the note.
+    private func requestRestart(cols: Int, rows: Int) {
+        guard !restarting else { return }
+        restartSize = (cols, rows)
+        WebChanges.update { $0.restartAt = Date() }
+        queue.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            guard let self, !self.closed else { return }
+            guard WebChanges.takeRestart() else {
+                return self.sendJSON(["type": "restarting", "by": "app"])
+            }
+            self.restartHost()
+        }
+    }
+
+    /// Asks the host what runs, shuts it down, starts the one next to this binary and resumes the agents
+    /// that have a conversation to go back to. The rest stay stopped, as when the app does it.
+    private func restartHost() {
+        restarting = true
+        server?.log("restarting the session host")
+        internalReplies[nextInternalID] = { [weak self] reply in
+            guard let self else { return }
+            self.resumeAfterRestart = (reply.sessions ?? []).filter { $0.running && $0.sandbox == nil }
+                .sorted { $0.createdAt < $1.createdAt }  // a lead before its workers
+                .compactMap { info in
+                    AgentResume.command(for: info.command, agentSessionID: info.agentSessionID).map { Resumable(info: info, command: $0) }
+                }
+            let stopped = (reply.sessions ?? []).filter(\.running).count
+            self.internalReplies[self.nextInternalID] = { _ in }
+            self.daemonWriter?.send(Frame.json(Message(type: "shutdown", reqID: self.nextInternalID)))
+            self.nextInternalID -= 1
+            // The host closes the connection as it exits. One that never does is hung: only the app,
+            // which knows its pid, replaces that one.
+            self.queue.asyncAfter(deadline: .now() + 5) { [weak self] in
+                guard let self, self.restarting else { return }
+                self.restarting = false
+                self.sendJSON(["type": "restarted", "error": "the session host did not shut down"])
+            }
+            self.sendJSON(["type": "restarting", "stopped": stopped])
+        }
+        daemonWriter?.send(Frame.json(Message(type: "list", reqID: nextInternalID)))
+        nextInternalID -= 1
+    }
+
+    /// The old host is gone: connect again (which starts a new one) and bring the agents back.
+    private func hostRestarted() {
+        restarting = false
+        daemonWriter?.cancel()
+        daemonSource?.cancel()
+        daemonDecoder = FrameDecoder()
+        pendingCreates.removeAll()
+        internalReplies.removeAll()
+        guard connectDaemon() else {
+            sendJSON(["type": "restarted", "error": "the session host did not start"])
+            return close(code: 1011, reason: "session host unavailable")
+        }
+        for r in resumeAfterRestart {
+            quietCreates.insert(nextInternalID)
+            create(id: r.info.id, command: r.command, cwd: r.info.cwd, cols: restartSize.cols, rows: restartSize.rows,
+                   title: r.info.title, parent: r.info.parent)
+        }
+        server?.log("session host restarted, resumed \(resumeAfterRestart.count)")
+        // The page connects again from scratch: every session it had attached is a new process.
+        sendJSON(["type": "restarted", "resumed": resumeAfterRestart.count])
+        resumeAfterRestart = []
+    }
+
     /// Bridge-made requests use negative ids so their replies are not forwarded to the page.
     private var nextInternalID = -1
     private var pendingCreates: [Int: UUID] = [:]
 
-    private func create(id: UUID, command: String, cwd: String, cols: Int, rows: Int, sandbox: String? = nil, title: String? = nil) {
+    private func create(id: UUID, command: String, cwd: String, cols: Int, rows: Int, sandbox: String? = nil, title: String? = nil,
+                        parent: UUID? = nil) {
         var m = Message(type: "create", reqID: nextInternalID, id: id)
+        m.parent = parent
         m.command = command
         m.cwd = cwd
         m.sandbox = sandbox
@@ -639,13 +720,23 @@ final class WebBridge {
                 return close(code: 1011, reason: "bad data from session host")
             }
             for f in frames {
-                if f.kind == .json, let msg = f.message, let r = msg.reqID, r < 0, let id = pendingCreates.removeValue(forKey: r) {
-                    sendJSON(["type": "started", "id": id.uuidString, "error": msg.error ?? NSNull()])
-                    continue
+                if f.kind == .json, let msg = f.message, let r = msg.reqID, r < 0 {
+                    if let handler = internalReplies.removeValue(forKey: r) {
+                        handler(msg)
+                        continue
+                    }
+                    if let id = pendingCreates.removeValue(forKey: r) {
+                        // Sessions brought back after a host restart start in the background.
+                        if quietCreates.remove(r) == nil {
+                            sendJSON(["type": "started", "id": id.uuidString, "error": msg.error ?? NSNull()])
+                        }
+                        continue
+                    }
                 }
                 send(.binary, f.bytes)
             }
         } else if n == 0 || (errno != EAGAIN && errno != EINTR) {
+            if restarting { return hostRestarted() }
             close(code: 1011, reason: "session host closed")
         }
     }

@@ -10,6 +10,9 @@ extension AppStore {
         guard FileManager.default.fileExists(atPath: WebChanges.url.path) else { return }
         let changes = WebChanges.load()
         guard !changes.isEmpty else { return }
+        // Asked for (and confirmed) on the page, so no question here. Taking the note tells `tly web`
+        // that the app does it.
+        if changes.restartAt != nil, WebChanges.takeRestart() { restartHost() }
         for p in changes.projects ?? [] where !projects.contains(where: { $0.path == p.path }) {
             let workspace = p.workspaceID.flatMap { id in workspaces.contains { $0.id == id } ? id : nil }
             projects.append(Project(id: p.id, name: p.name ?? URL(fileURLWithPath: p.path).lastPathComponent, path: p.path,

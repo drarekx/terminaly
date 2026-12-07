@@ -22,10 +22,24 @@ public struct WebChanges: Codable, Equatable {
 
     public var deleted: [UUID]?
     public var projects: [NewProject]?
+    /// When the page asked to restart the session host. The app takes the note and does it; with the
+    /// app closed nobody does, and `tly web` takes it back and restarts the host itself.
+    public var restartAt: Date?
 
     public init() {}
 
-    public var isEmpty: Bool { (deleted ?? []).isEmpty && (projects ?? []).isEmpty }
+    public var isEmpty: Bool { (deleted ?? []).isEmpty && (projects ?? []).isEmpty && restartAt == nil }
+
+    /// Takes the restart note, if it is there: whoever gets `true` is the one who restarts. An old note
+    /// (the bridge died before taking it back) is dropped: nobody is waiting for that restart any more.
+    public static func takeRestart(maxAge: TimeInterval = 15) -> Bool {
+        var mine = false
+        update {
+            mine = $0.restartAt.map { abs($0.timeIntervalSinceNow) < maxAge } ?? false
+            $0.restartAt = nil
+        }
+        return mine
+    }
 
     public static var url: URL { TerminalyPaths.stateDir.appendingPathComponent("web-changes.json") }
 

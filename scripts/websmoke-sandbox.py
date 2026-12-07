@@ -18,6 +18,18 @@ env["TERMINALY_SBX"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 sbx_dir = f"{state}/sbx"
 env["FAKE_SBX_DIR"] = sbx_dir
 os.makedirs(sbx_dir)
+# A stand-in for `claude`, first in the PATH of the sessions' shells (their zsh reads this ZDOTDIR): it
+# reports a conversation id the way the hooks do, notes its arguments and stays.
+fake_bin = f"{state}/bin"; zdot = f"{state}/zdot"
+os.makedirs(fake_bin); os.makedirs(zdot)
+open(f"{fake_bin}/claude", "w").write(f"""#!/bin/sh
+echo "$@" >> "{state}/claude-args"
+echo '{{"session_id":"conv-123"}}' | curl -s -m 2 -X POST -H "X-Terminaly-Token: $TERMINALY_HOOK_TOKEN" --data-binary @- "http://127.0.0.1:$TERMINALY_HOOK_PORT/hook/$TERMINALY_SESSION_ID/SessionStart" >/dev/null 2>&1
+exec sleep 300
+""")
+os.chmod(f"{fake_bin}/claude", 0o755)
+open(f"{zdot}/.zshrc", "w").write(f'export PATH="{fake_bin}:$PATH"\n')
+env["ZDOTDIR"] = zdot; env["SHELL"] = "/bin/zsh"
 s0 = socket.socket(); s0.bind(("127.0.0.1", 0)); port = s0.getsockname()[1]; s0.close()
 token = "smoke-token"
 project, saved, orphan = (str(uuid.uuid4()).upper() for _ in range(3))
@@ -182,6 +194,30 @@ try:
     check("a session starts in the project just added", not made.get("error") and daemon_list().get(made.get("id"), {}).get("cwd") == extra)
     ws.send(json.dumps({"type": "listDirs", "path": folder + "/s"}))
     check("folders are suggested while typing", text("dirs").get("dirs") == [folder + "/sub"])
+
+    # Restarting the session host from the page. Nobody takes the note (no app here), so the bridge does it:
+    # the agent that reported a conversation comes back resumed, the shell stays stopped.
+    ws.send(json.dumps({"type": "new", "projectID": project, "presetID": "default-claude"})); agent = text("started").get("id")
+    for _ in range(50):
+        if daemon_list().get(agent, {}).get("agentSessionID") == "conv-123": break
+        time.sleep(0.1)
+    shell = made.get("id")
+    old = daemon_list()
+    check("an agent and a shell run before the restart",
+          old.get(agent, {}).get("agentSessionID") == "conv-123" and old.get(shell, {}).get("running") is True)
+    ws.send(json.dumps({"type": "restartHost", "cols": 90, "rows": 25}))
+    going = text("restarting", 2000); done = text("restarted", 2000)
+    check("the bridge restarts the host when no app takes the note",
+          going.get("stopped", 0) >= 2 and not done.get("error") and done.get("resumed") == 1
+          and "restartAt" not in notes())
+    now = {}
+    for _ in range(50):
+        now = daemon_list()
+        if now.get(agent, {}).get("agentSessionID"): break
+        time.sleep(0.1)
+    check("the agent is resumed in a new host, the shell is not",
+          now.get(agent, {}).get("command") == "claude --resume conv-123" and now.get(agent, {}).get("pid") != old.get(agent, {}).get("pid")
+          and shell not in now and "--resume conv-123" in open(f"{state}/claude-args").read())
     check("the bridge never writes state.json", open(f"{state}/state.json").read() == before)
     ws.send(struct.pack(">H", 1000), opcode=8)
 except Exception as e:

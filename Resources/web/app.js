@@ -37,6 +37,9 @@
       confirmDelete: "Delete “{title}”? It is removed from Terminaly on the Mac too, and its conversation can no longer be resumed from there.",
       confirmDeleteRunning: "It is running and will be stopped.",
       confirmDeleteWorkers: "Its workers ({n}) are deleted with it.",
+      restartHost: "Restart Session Service…",
+      confirmRestartHost: "Restart the session service? It loads the new version after an update. Running sessions that will be stopped: {n}. Agents with a saved conversation are resumed afterwards; the rest stay stopped.",
+      restartingHost: "Restarting the session service…", restartFailed: "The session service could not be restarted",
       confirmStop: "Stop “{title}”? It is working or waiting for your answer. A saved conversation can be resumed later.",
       resizedBar: "Sized for another screen", fitHere: "Fit Here",
       resourcesNote: "Pausing stops all CPU use and keeps the session as it is; its memory stays allocated. To free memory, stop the session: Claude conversations can be resumed later.",
@@ -88,6 +91,9 @@
       confirmDelete: "¿Eliminar «{title}»? Se quita también de Terminaly en el Mac y su conversación ya no se podrá reanudar desde ahí.",
       confirmDeleteRunning: "Está en marcha y se detendrá.",
       confirmDeleteWorkers: "Sus workers ({n}) se eliminan con ella.",
+      restartHost: "Reiniciar el servicio de sesiones…",
+      confirmRestartHost: "¿Reiniciar el servicio de sesiones? Carga la versión nueva tras una actualización. Sesiones en marcha que se detendrán: {n}. Los agentes con conversación guardada se reanudan después; el resto queda detenido.",
+      restartingHost: "Reiniciando el servicio de sesiones…", restartFailed: "No se pudo reiniciar el servicio de sesiones",
       confirmStop: "¿Detener «{title}»? Está trabajando o esperando tu respuesta. Si tiene conversación guardada, se puede reanudar después.",
       resizedBar: "Ajustado a otra pantalla", fitHere: "Ajustar aquí",
       resourcesNote: "Pausar detiene todo el uso de CPU y deja la sesión tal cual; la memoria sigue ocupada. Para liberarla, detén la sesión: las conversaciones de Claude se pueden reanudar después.",
@@ -404,6 +410,15 @@
         break;
       case "failed":
         showError(msg.error || "?");
+        break;
+      case "restarting":
+        showError(t("restartingHost"));
+        break;
+      case "restarted":
+        if (msg.error) { showError(`${t("restartFailed")}: ${msg.error}`); break; }
+        // Every session is a new process: connect again from scratch.
+        hideError();
+        if (ws) ws.close();
         break;
       case "started":
         // Workers brought back by their parent start in the background: no error toast, no selection.
@@ -1394,6 +1409,12 @@
     pollStats();
   }
   $("usage-btn").onclick = (ev) => { ev.stopPropagation(); toggleResources(); };
+  $("restart-host").onclick = () => {
+    const n = [...live.values()].filter((s) => s.running).length;
+    if (!confirm(t("confirmRestartHost", { n }))) return;
+    toggleResources(false);
+    command({ type: "restartHost", ...gridSize() });
+  };
 
   // MARK: UI
 

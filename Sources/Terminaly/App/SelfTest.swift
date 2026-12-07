@@ -394,9 +394,23 @@ enum SelfTest {
         print("11 restart host: replaced=\(replaced) ended=\(ended) empty=\(none) works=\(works)")
         guard replaced && ended && none && works else { return finish(false, "restart host") }
 
+        // 11b. The same, asked from the web page: a note in the state folder, which the app takes. A note
+        // nobody took in time (its bridge died) is dropped without restarting anything.
+        WebChanges.update { $0.restartAt = Date() }
+        let again = await waitUntil(8) { let pid = hostPID(); return pid > 0 && pid != pidAfter && !store.terminals.isRunning(fresh.id) }
+        let taken = await waitUntil(2) { !FileManager.default.fileExists(atPath: WebChanges.url.path) }
+        _ = await waitUntil(5) { store.terminals.client.isConnected }
+        let pidWeb = hostPID()
+        WebChanges.update { $0.restartAt = Date(timeIntervalSinceNow: -60) }
+        let dropped = await waitUntil(3) { !FileManager.default.fileExists(atPath: WebChanges.url.path) }
+        try? await Task.sleep(for: .milliseconds(500))
+        let hostKept = hostPID() == pidWeb
+        print("11b restart host from the web: restarted=\(again) taken=\(taken) staleDropped=\(dropped) hostKept=\(hostKept)")
+        guard again && taken && dropped && hostKept else { return finish(false, "restart host from the web") }
+
         // 12. A hung host (stopped: it still accepts connections, never replies): a new session must not
         // sit in Starting, and restarting the host must replace it even though it never runs `shutdown`.
-        guard let hungPID = store.terminals.client.hostPID, hungPID == pidAfter else { return finish(false, "host pid") }
+        guard let hungPID = store.terminals.client.hostPID, hungPID == pidWeb else { return finish(false, "host pid") }
         TerminalRegistry.replyTimeout = 1.5
         kill(hungPID, SIGSTOP)
         let timeoutsBefore = store.hostTimeouts
