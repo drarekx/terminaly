@@ -127,6 +127,7 @@
       <button data-key="down" aria-label="Down">↓</button>
       <button data-key="ctrlc">Ctrl‑C</button>
       <button data-key="enter" aria-label="Enter">⏎</button>
+      <button id="paste-open" data-i18n="paste">Paste</button>
     </div>
   </main>
   <!-- Out of .main: on phones the list view hides it, and the toast must show there too. -->
@@ -148,6 +149,18 @@
       <button type="button" id="sandboxes-close" class="primary" data-i18n="close">Close</button>
     </div>
   </div>
+</dialog>
+
+<dialog id="paste-dialog" class="dialog">
+  <form id="paste-form" class="login-card wide" method="dialog">
+    <h1 data-i18n="pasteTitle">Paste text</h1>
+    <p data-i18n="pasteHelp">Paste or dictate the text here, then send it to the terminal. Enter is not pressed for you.</p>
+    <textarea id="paste-text" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" data-i18n-label="pasteTitle" aria-label="Paste text"></textarea>
+    <div class="dialog-buttons">
+      <button type="button" id="paste-cancel" class="secondary" data-i18n="cancel">Cancel</button>
+      <button type="submit" class="primary" data-i18n="pasteSend">Send to Terminal</button>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="crons-dialog" class="dialog">

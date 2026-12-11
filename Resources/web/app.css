@@ -68,6 +68,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border: 1px solid var(--hairline); border-radius: 7px;
   font: 13px var(--mono);
 }
+.login-card textarea {
+  padding: 8px 10px; resize: vertical;
+  background: var(--ground); color: var(--text);
+  border: 1px solid var(--hairline); border-radius: 7px;
+  font: 16px var(--mono);  /* under 16px iOS zooms the page on focus */
+}
 .error { color: var(--danger) !important; }
 
 /* Layout */

@@ -32,7 +32,7 @@
       pauseIdle: "Pause idle sessions ({n})",
       addProject: "Add project", addProjectHelp: "Folder on the Mac where its sessions will start. It goes to the workspace shown here. A new folder is created if you confirm.",
       confirmCreateFolder: "This folder does not exist. Create it?",
-      projectNamePlaceholder: "Name (optional)", add: "Add", cancel: "Cancel",
+      projectNamePlaceholder: "Name (optional)", add: "Add", cancel: "Cancel", paste: "Paste", pasteTitle: "Paste text", pasteHelp: "Paste or dictate the text here, then send it to the terminal. Enter is not pressed for you.", pasteSend: "Send to Terminal",
       deleteSession: "Delete",
       confirmDelete: "Delete “{title}”? It is removed from Terminaly on the Mac too, and its conversation can no longer be resumed from there.",
       confirmDeleteRunning: "It is running and will be stopped.",
@@ -86,7 +86,7 @@
       pauseIdle: "Pausar sesiones inactivas ({n})",
       addProject: "Añadir proyecto", addProjectHelp: "Carpeta del Mac donde arrancarán sus sesiones. Va al espacio que se ve aquí. Si la carpeta es nueva, se crea al confirmar.",
       confirmCreateFolder: "Esta carpeta no existe. ¿Crearla?",
-      projectNamePlaceholder: "Nombre (opcional)", add: "Añadir", cancel: "Cancelar",
+      projectNamePlaceholder: "Nombre (opcional)", add: "Añadir", cancel: "Cancelar", paste: "Pegar", pasteTitle: "Pegar texto", pasteHelp: "Pega o dicta aquí el texto y envíalo al terminal. No se pulsa Enter por ti.", pasteSend: "Enviar al terminal",
       deleteSession: "Eliminar",
       confirmDelete: "¿Eliminar «{title}»? Se quita también de Terminaly en el Mac y su conversación ya no se podrá reanudar desde ahí.",
       confirmDeleteRunning: "Está en marcha y se detendrá.",
@@ -1484,9 +1484,23 @@
   $("restart").onclick = () => current && start(current, false);
   $("pause").onclick = () => current && togglePause(current);
   const keys = { esc: "\x1b", tab: "\t", up: "\x1b[A", down: "\x1b[B", ctrlc: "\x03", enter: "\r" };
-  for (const b of $("keys").querySelectorAll("button")) {
+  for (const b of $("keys").querySelectorAll("button[data-key]")) {
     b.onclick = () => sendInput(encoder.encode(keys[b.dataset.key]));
   }
+  // A phone cannot paste into the terminal: xterm's input is a hidden textarea, so the long
+  // press never offers Paste, and without HTTPS there is no clipboard API to read from.
+  $("paste-open").onclick = () => {
+    $("paste-text").value = "";
+    $("paste-dialog").showModal();
+    $("paste-text").focus();
+  };
+  $("paste-cancel").onclick = () => $("paste-dialog").close();
+  $("paste-form").onsubmit = (ev) => {
+    ev.preventDefault();
+    const text = $("paste-text").value;
+    $("paste-dialog").close();
+    if (text && attached) term.paste(text);  // bracketed when the program asked for it
+  };
   // Back from a hidden tab: the socket may have died while the phone slept.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
