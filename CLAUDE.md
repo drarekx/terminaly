@@ -195,3 +195,7 @@ TERMINALY_STATE_DIR=<dir con state.json> TERMINALY_SNAPSHOT_DIR=<out> build/Term
 - Código, comentarios y commits en inglés; conversación con el usuario en español.
 - Comentarios solo para el porqué, no el qué. Mismo estilo que el código existente.
 - Commits pequeños por funcionalidad; push a `main` cuando el usuario lo pida o lo haya autorizado para el flujo en curso.
+
+## Vault d'Obsidian
+
+Vault del projecte: `~/Vaults/Terminaly` (nota mestra `Terminaly.md`, memòria de Claude a `Memoria/`, diari a `Diari/AAAA-MM-DD.md`). Usa sempre la ruta `~/Vaults/Terminaly` a les ordres.
