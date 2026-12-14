@@ -408,3 +408,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (display-mode: standalone) and (min-width: 721px) {
   .main { padding-top: env(safe-area-inset-top); }
 }
+
+/* Palette: opens near the top, as the app's does; the list scrolls inside the card. */
+.palette { margin-top: 10vh; width: min(560px, calc(100vw - 32px)); }
+.palette-card { padding: 12px; gap: 8px; max-height: 70vh; width: auto; }
+.palette-card input { font-size: 16px; }  /* under 16px iOS zooms the page on focus */
+.palette-list { overflow-y: auto; display: flex; flex-direction: column; gap: 1px; min-height: 0; }
+.palette-row {
+  display: flex; align-items: center; gap: 8px; flex: none;
+  padding: 7px 10px 7px 24px; border: 0; border-radius: 7px;
+  background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.palette-row.project { padding-left: 10px; margin-top: 4px; font-weight: 600; }
+.palette-row[aria-selected="true"] { background: var(--selected); }
+.palette-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.palette-row .row-sub { flex: none; max-width: 50%; }

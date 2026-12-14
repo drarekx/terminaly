@@ -19,6 +19,7 @@
         { ul: [
           "**Workspace** selector at the top: one workspace, or all of them.",
           "**Projects** are folders. Click a project's name to fold it. To reorder them, drag a name; on a touch screen, hold it first. The order is kept in this browser.",
+          "**Search**: the magnifier in the header, or **⌘K** (**Ctrl+K** outside the terminal on other systems), finds a project or a session in any workspace as you type. A project comes with its sessions; arrows and Enter open one.",
           "**Sessions** sit under their project. Click one to open its terminal.",
           "**+** next to a project starts a new session there: pick the agent.",
         ] },
@@ -234,6 +235,7 @@
         { ul: [
           "Selector de **espacio** arriba: un espacio, o todos.",
           "Los **proyectos** son carpetas. Haz clic en el nombre de un proyecto para plegarlo. Para reordenarlos, arrastra un nombre; en una pantalla táctil, mantenlo pulsado antes. El orden se guarda en este navegador.",
+          "**Buscar**: la lupa de la cabecera, o **⌘K** (**Ctrl+K** fuera del terminal en otros sistemas), encuentra un proyecto o una sesión de cualquier espacio mientras escribes. Un proyecto sale con sus sesiones; flechas y Enter abren una.",
           "Las **sesiones** van bajo su proyecto. Haz clic en una para abrir su terminal.",
           "El **+** junto a un proyecto arranca una sesión nueva ahí: elige el agente.",
         ] },

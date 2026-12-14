@@ -51,6 +51,9 @@
       <img src="icon.svg" alt="" width="22" height="22">
       <span class="brand">Terminaly</span>
       <span id="conn" class="conn" data-state="connecting"></span>
+      <button id="palette-open" class="icon-btn" aria-label="Search projects and sessions" data-i18n-label="search">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.2 10.2l3.3 3.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
       <button id="add-project" class="icon-btn" hidden aria-label="Add project" data-i18n-label="addProject" data-i18n-title="addProject">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
       </button>
@@ -148,6 +151,13 @@
     <div class="dialog-buttons">
       <button type="button" id="sandboxes-close" class="primary" data-i18n="close">Close</button>
     </div>
+  </div>
+</dialog>
+
+<dialog id="palette" class="dialog palette">
+  <div class="login-card wide palette-card">
+    <input id="palette-input" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-label="Search projects and sessions" data-i18n-label="search" data-i18n-placeholder="search" placeholder="Search projects and sessions">
+    <div id="palette-list" class="palette-list" role="listbox"></div>
   </div>
 </dialog>
 

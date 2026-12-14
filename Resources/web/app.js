@@ -32,7 +32,7 @@
       pauseIdle: "Pause idle sessions ({n})",
       addProject: "Add project", addProjectHelp: "Folder on the Mac where its sessions will start. It goes to the workspace shown here. A new folder is created if you confirm.",
       confirmCreateFolder: "This folder does not exist. Create it?",
-      projectNamePlaceholder: "Name (optional)", add: "Add", cancel: "Cancel", paste: "Paste", pasteTitle: "Paste text", pasteHelp: "Paste or dictate the text here, then send it to the terminal. Enter is not pressed for you.", pasteSend: "Send to Terminal",
+      projectNamePlaceholder: "Name (optional)", add: "Add", cancel: "Cancel", search: "Search projects and sessions", noResults: "Nothing found", paste: "Paste", pasteTitle: "Paste text", pasteHelp: "Paste or dictate the text here, then send it to the terminal. Enter is not pressed for you.", pasteSend: "Send to Terminal",
       deleteSession: "Delete",
       confirmDelete: "Delete “{title}”? It is removed from Terminaly on the Mac too, and its conversation can no longer be resumed from there.",
       confirmDeleteRunning: "It is running and will be stopped.",
@@ -86,7 +86,7 @@
       pauseIdle: "Pausar sesiones inactivas ({n})",
       addProject: "Añadir proyecto", addProjectHelp: "Carpeta del Mac donde arrancarán sus sesiones. Va al espacio que se ve aquí. Si la carpeta es nueva, se crea al confirmar.",
       confirmCreateFolder: "Esta carpeta no existe. ¿Crearla?",
-      projectNamePlaceholder: "Nombre (opcional)", add: "Añadir", cancel: "Cancelar", paste: "Pegar", pasteTitle: "Pegar texto", pasteHelp: "Pega o dicta aquí el texto y envíalo al terminal. No se pulsa Enter por ti.", pasteSend: "Enviar al terminal",
+      projectNamePlaceholder: "Nombre (opcional)", add: "Añadir", cancel: "Cancelar", search: "Buscar proyectos y sesiones", noResults: "Sin resultados", paste: "Pegar", pasteTitle: "Pegar texto", pasteHelp: "Pega o dicta aquí el texto y envíalo al terminal. No se pulsa Enter por ti.", pasteSend: "Enviar al terminal",
       deleteSession: "Eliminar",
       confirmDelete: "¿Eliminar «{title}»? Se quita también de Terminaly en el Mac y su conversación ya no se podrá reanudar desde ahí.",
       confirmDeleteRunning: "Está en marcha y se detendrá.",
@@ -1294,6 +1294,129 @@
   });
   // Scrolling the list moves the rows away from a menu opened on them.
   $("sessions").addEventListener("scroll", closeMenu, { passive: true });
+
+  // MARK: Palette (⌘K): a project or a session of any workspace, found by typing
+
+  let paletteRows = [];   // { group, session? } in the order drawn
+  let paletteAt = 0;
+  const fold = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+
+  function paletteGroups() {
+    const ids = new Set([...catalog.sessions.map((s) => s.id), ...[...live.values()].filter((s) => s.running).map((s) => s.id)]);
+    const by = new Map();
+    for (const v of [...ids].map(view)) {
+      const key = v.projectID || `cwd:${v.cwd}`;
+      if (!by.has(key)) by.set(key, []);
+      by.get(key).push(v);
+    }
+    const groups = catalog.projects.map((p) => ({ id: p.id, name: p.name, workspaceID: p.workspaceID, items: by.get(p.id) || [] }));
+    for (const [key, items] of by) {
+      if (key.startsWith("cwd:")) groups.push({ id: null, name: projectName(items[0]), items });
+    }
+    // What needs you first, then what runs.
+    const rank = (v) => (v.status === "needsInput" ? 0 : v.running ? 1 : 2);
+    for (const g of groups) g.items.sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
+    const of = new Map(groups.map((g) => [groupKey(g), g]));
+    return byProjectOrder([...of.keys()]).map((k) => of.get(k));
+  }
+
+  function drawPalette() {
+    const words = fold($("palette-input").value).split(/\s+/).filter(Boolean);
+    const has = (text) => { const f = fold(text); return words.every((w) => f.includes(w)); };
+    const list = $("palette-list");
+    list.replaceChildren();
+    paletteRows = [];
+    for (const g of paletteGroups()) {
+      if (paletteRows.length >= 200) break;
+      // A project that matches brings all its sessions; otherwise only the sessions that match.
+      const items = has(g.name) ? g.items : g.items.filter((v) => has(`${g.name} ${v.title}`));
+      if (!has(g.name) && !items.length) continue;
+      const head = el("button", "palette-row project");
+      head.type = "button";
+      head.append(el("span", "palette-title", g.name));
+      const space = catalog.workspaces.length > 1 && catalog.workspaces.find((w) => w.id === g.workspaceID);
+      head.append(el("span", "row-sub", [space && space.name, String(g.items.length)].filter(Boolean).join(" · ")));
+      paletteRows.push({ group: g, node: head });
+      list.append(head);
+      for (const v of items) {
+        const r = el("button", "palette-row");
+        r.type = "button";
+        const dot = el("span", "dot");
+        dot.dataset.status = v.running ? v.status : "exited";
+        const sub = el("span", "row-sub", v.activity ? `${t(v.status)} · ${v.activity}` : t(v.status));
+        sub.dataset.status = v.status;
+        r.append(dot, el("span", "palette-title", v.title), sub);
+        paletteRows.push({ group: g, session: v, node: r });
+        list.append(r);
+      }
+    }
+    paletteRows.forEach((row, i) => {
+      row.node.setAttribute("role", "option");
+      row.node.onclick = () => pickPalette(row);
+      row.node.onmousemove = () => markPalette(i, false);
+    });
+    if (!paletteRows.length) list.append(el("p", "none", t("noResults")));
+    // With something typed, Enter opens the first session found, not its project.
+    const first = words.length ? paletteRows.findIndex((r) => r.session) : -1;
+    markPalette(first < 0 ? 0 : first, true);
+  }
+
+  function markPalette(i, scroll) {
+    if (!paletteRows.length) return;
+    paletteAt = (i + paletteRows.length) % paletteRows.length;
+    paletteRows.forEach((row, n) => row.node.setAttribute("aria-selected", String(n === paletteAt)));
+    if (scroll) paletteRows[paletteAt].node.scrollIntoView({ block: "nearest" });
+  }
+
+  /// A session opens; a project is shown in the list, unfolded, in its own workspace.
+  function pickPalette(row) {
+    $("palette").close();
+    const g = row.group;
+    const key = groupKey(g);
+    if (workspace && g.workspaceID !== workspace) {
+      workspace = g.id ? g.workspaceID : "";
+      store.set("workspace", workspace || null);
+    }
+    if (collapsed.delete(key)) store.set("collapsed", JSON.stringify([...collapsed]));
+    if (row.session) { select(row.session.id); focusTerminal(); return; }
+    // On a phone the list is behind the open session.
+    if (getComputedStyle($("sidebar")).display === "none") select(null); else render();
+    const head = [...document.querySelectorAll("#sessions .group")].find((h) => h.dataset.key === key);
+    if (head) head.scrollIntoView({ block: "start" });
+  }
+
+  function openPalette() {
+    if ($("palette").open) { $("palette").close(); return; }
+    if (document.querySelector("dialog[open]")) return;
+    closeMenu();
+    $("palette-input").value = "";
+    $("palette").showModal();
+    drawPalette();
+    $("palette-input").focus();
+  }
+
+  $("palette-open").onclick = openPalette;
+  $("palette-open").title = `${t("search")} (${isMac ? "⌘K" : "Ctrl+K"})`;
+  $("palette-input").oninput = drawPalette;
+  $("palette-input").onkeydown = (ev) => {
+    if (ev.key === "ArrowDown") markPalette(paletteAt + 1, true);
+    else if (ev.key === "ArrowUp") markPalette(paletteAt - 1, true);
+    else if (ev.key === "Enter") { if (paletteRows[paletteAt]) pickPalette(paletteRows[paletteAt]); }
+    else return;
+    ev.preventDefault();
+  };
+  // A click on the backdrop closes it, as with a menu.
+  $("palette").onclick = (ev) => { if (ev.target === $("palette")) $("palette").close(); };
+  // Before xterm sees the key. Ctrl-K belongs to the shell (kill line) while the terminal has the keys.
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key.toLowerCase() !== "k" || ev.altKey || ev.shiftKey || $("app").hidden) return;
+    const ours = isMac ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey && !$("terminal").contains(document.activeElement);
+    if (!ours) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    openPalette();
+  }, true);
 
   // MARK: Resources
 
