@@ -133,6 +133,15 @@ enum HelpContent {
                 "A task that runs once stays in the list, turned off, after it has run.",
                 "Tasks run with Terminaly closed too, while the Mac is on. After sleep, what came due runs on waking; what a repeating task missed with the Mac off is not made up for.",
             ]),
+            .heading("Ideas"),
+            .text("A place to write down what you would like done in a project, and to hand it to an agent when you want. Open it with **Ideas…** in the project's **…** menu; a project with open ideas shows a **light bulb** next to its name, with how many."),
+            .bullets([
+                "Write the idea in a line or two and **Add Idea** (⌘↩). Its text can be edited later: it is saved when you leave the field. The same list is in the web page, so an idea can be written from the phone.",
+                "**Polish** has a model read the project and turn the idea into a brief: goal, scope, steps and how to check it. You can edit the brief. If the idea needs a decision of yours, the model asks instead: answer in the idea's text and polish again.",
+                "**Launch** starts an agent on the brief (or on the idea as written) in its own branch and worktree. It commits there, does not push or merge, and its session stops when the turn is done.",
+                "The idea then says **In progress**, **Needs input** (a permission: answer it in the session) or **To review**. **Show Session** opens it: **View Changes…** shows what it did and **Resume** continues the conversation to ask for changes.",
+                "Mark it **Done** when you have merged or dropped it. Deleting an idea keeps its session and its branch.",
+            ]),
         ]),
 
         HelpTopic(id: "panes", title: "Panes and workspaces", icon: "rectangle.split.2x1", blocks: [
@@ -201,6 +210,7 @@ enum HelpContent {
                 ["tly sandbox ls", "The sandboxes of the projects. Also `tly sandbox stop NAME` and `rm NAME`."],
                 ["tly cron add --title T --purpose WHY --schedule \"0 9 * * 1-5\" --prompt TEXT", "Schedule a task in the project: an agent (`--command`, `claude` by default) with that prompt. `--at \"2026-12-07 09:00\"` or `--in 30m` run it once."],
                 ["tly cron ls", "The project's scheduled tasks (`--all`: every project). Also `tly cron enable ID`, `disable`, `run` and `rm`."],
+                ["tly idea add TEXT", "Write an idea down in this folder's project. `tly idea ls` lists them; `tly idea polish ID`, `launch`, `done` and `rm` do what the buttons do."],
             ]),
             .heading("Talk to a session"),
             .keys([
@@ -398,6 +408,15 @@ enum HelpContent {
                 "Una tarea de una sola vez se queda en la lista, desactivada, después de ejecutarse.",
                 "Las tareas se ejecutan también con Terminaly cerrado, mientras el Mac esté encendido. Tras el reposo, lo que haya vencido se ejecuta al despertar; lo que una tarea repetida se perdió con el Mac apagado no se recupera.",
             ]),
+            .heading("Ideas"),
+            .text("Un sitio donde apuntar lo que te gustaría hacer en un proyecto, y dárselo a un agente cuando quieras. Se abre con **Ideas…** en el menú **…** del proyecto; un proyecto con ideas abiertas muestra una **bombilla** junto a su nombre, con cuántas."),
+            .bullets([
+                "Escribe la idea en una línea o dos y **Añadir idea** (⌘↩). Su texto se puede editar después: se guarda al salir del campo. La misma lista está en la página web, así que una idea se puede apuntar desde el móvil.",
+                "**Pulir** hace que un modelo lea el proyecto y convierta la idea en un encargo: objetivo, alcance, pasos y cómo comprobarlo. Puedes editar el encargo. Si la idea necesita una decisión tuya, el modelo pregunta: responde en el texto de la idea y vuelve a pulir.",
+                "**Lanzar** arranca un agente con el encargo (o con la idea tal cual) en su propia rama y worktree. Hace commit ahí, no hace push ni merge, y su sesión se detiene al acabar el turno.",
+                "La idea dice entonces **En marcha**, **Pide respuesta** (un permiso: respóndelo en la sesión) o **Por revisar**. **Ver sesión** la abre: **Ver cambios…** enseña lo que hizo y **Reanudar** continúa la conversación para pedir cambios.",
+                "Márcala **Hecha** cuando la hayas fusionado o descartado. Eliminar una idea conserva su sesión y su rama.",
+            ]),
         ]),
 
         HelpTopic(id: "panes", title: "Paneles y espacios de trabajo", icon: "rectangle.split.2x1", blocks: [
@@ -466,6 +485,7 @@ enum HelpContent {
                 ["tly sandbox ls", "Los sandboxes de los proyectos. También `tly sandbox stop NOMBRE` y `rm NOMBRE`."],
                 ["tly cron add --title T --purpose MOTIVO --schedule \"0 9 * * 1-5\" --prompt TEXTO", "Programa una tarea en el proyecto: un agente (`--command`, por defecto `claude`) con ese prompt. `--at \"2026-12-07 09:00\"` o `--in 30m` la ejecutan una sola vez."],
                 ["tly cron ls", "Las tareas programadas del proyecto (`--all`: de todos). También `tly cron enable ID`, `disable`, `run` y `rm`."],
+                ["tly idea add TEXTO", "Apunta una idea en el proyecto de esta carpeta. `tly idea ls` las lista; `tly idea polish ID`, `launch`, `done` y `rm` hacen lo que los botones."],
             ]),
             .heading("Hablar con una sesión"),
             .keys([

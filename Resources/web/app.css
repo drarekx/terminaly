@@ -423,3 +423,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .palette-row[aria-selected="true"] { background: var(--selected); }
 .palette-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .palette-row .row-sub { flex: none; max-width: 50%; }
+
+/* Ideas */
+.idea-form { display: flex; flex-direction: column; gap: 8px; }
+.idea-form button { align-self: flex-end; }
+.idea-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--hairline); }
+.idea-row textarea { font-size: 13px; }
+.idea-row[data-state="done"] { opacity: 0.6; }
+.idea-row .error { font-size: 12px; text-align: left; margin: 0; }
+.idea-head { display: flex; align-items: center; gap: 8px; }
+.idea-state { font: 600 11px var(--sans); color: var(--text-2); }
+.idea-state[data-state="needsInput"], .idea-state[data-state="review"] { color: var(--needs); }
+.idea-state[data-state="running"], .idea-state[data-state="polishing"], .idea-state[data-state="launching"] { color: var(--working); }
+.idea-state[data-state="ready"] { color: var(--idle); }
+.idea-questions { margin: 0; padding: 8px 10px; white-space: pre-wrap; font: 12px var(--sans); color: var(--text);
+  background: var(--ground); border: 1px solid var(--hairline); border-radius: 7px; }
+@media (pointer: coarse) { .idea-row textarea { font-size: 16px; } }  /* under 16px iOS zooms the page on focus */

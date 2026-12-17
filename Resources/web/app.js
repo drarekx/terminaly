@@ -59,6 +59,17 @@
       cronsOld: "The session host running now is older than this page and knows nothing about scheduled tasks. Restart it to use them.",
       cronFailed: "Could not change the task", cronOn: "Run “{title}” on schedule",
       cronRun: "Run Now", cronShow: "Show Session", cronDelete: "Delete…",
+      ideas: "Ideas…", ideasTitle: "Ideas · {name}", ideasCount: "Ideas: {n} open",
+      ideasNote: "Write an idea down in a line or two. Polish has a model turn it into a brief you can edit. Launch starts an agent on it in its own branch and worktree: it commits there and stops, and you review it.",
+      ideasOld: "The session host running now is older than this page and knows nothing about ideas. Restart it to use them.",
+      ideaNew: "New idea for this project", ideaAdd: "Add Idea", ideaFailed: "Could not change the idea",
+      ideaText: "Idea", ideaBrief: "Brief for the agent", ideaQuestions: "The model asks. Answer in the idea's text and polish again:",
+      ideaPolish: "Polish", ideaPolishAgain: "Polish Again", ideaLaunch: "Launch", ideaShow: "Show Session",
+      ideaDone: "Done", ideaReopen: "Reopen", ideaDelete: "Delete…",
+      confirmIdeaRemove: "Delete the idea “{title}”? Its session and its branch stay.",
+      ideaState_new: "Written down", ideaState_polishing: "Polishing…", ideaState_ready: "Ready to launch",
+      ideaState_launching: "Launching…", ideaState_running: "In progress", ideaState_needsInput: "Needs input",
+      ideaState_review: "To review", ideaState_done: "Done",
       confirmCronRemove: "Delete the scheduled task “{title}”? It will not run again. Its session stays.",
       cronOnce: "Once, {when}", cronEveryMinute: "Every minute", cronEveryMinutes: "Every {n} minutes",
       cronHourly: "Every hour at minute {n}", cronEveryHours: "Every {n} hours", cronDaily: "Every day at {time}",
@@ -113,6 +124,17 @@
       cronsOld: "El servicio de sesiones en marcha es anterior a esta página y no conoce las tareas programadas. Reinícialo para usarlas.",
       cronFailed: "No se ha podido cambiar la tarea", cronOn: "Ejecutar «{title}» a su hora",
       cronRun: "Ejecutar ahora", cronShow: "Ver sesión", cronDelete: "Eliminar…",
+      ideas: "Ideas…", ideasTitle: "Ideas · {name}", ideasCount: "Ideas: {n} abiertas",
+      ideasNote: "Apunta una idea en una línea o dos. Pulir hace que un modelo la convierta en un encargo que puedes editar. Lanzar arranca un agente con él en su propia rama y worktree: hace commit ahí y se detiene, y tú lo revisas.",
+      ideasOld: "El servicio de sesiones en marcha es anterior a esta página y no conoce las ideas. Reinícialo para usarlas.",
+      ideaNew: "Idea nueva para este proyecto", ideaAdd: "Añadir idea", ideaFailed: "No se ha podido cambiar la idea",
+      ideaText: "Idea", ideaBrief: "Encargo para el agente", ideaQuestions: "El modelo pregunta. Responde en el texto de la idea y vuelve a pulir:",
+      ideaPolish: "Pulir", ideaPolishAgain: "Pulir otra vez", ideaLaunch: "Lanzar", ideaShow: "Ver sesión",
+      ideaDone: "Hecha", ideaReopen: "Reabrir", ideaDelete: "Eliminar…",
+      confirmIdeaRemove: "¿Eliminar la idea «{title}»? Su sesión y su rama se quedan.",
+      ideaState_new: "Apuntada", ideaState_polishing: "Puliendo…", ideaState_ready: "Lista para lanzar",
+      ideaState_launching: "Lanzando…", ideaState_running: "En marcha", ideaState_needsInput: "Pide respuesta",
+      ideaState_review: "Por revisar", ideaState_done: "Hecha",
       confirmCronRemove: "¿Eliminar la tarea programada «{title}»? No volverá a ejecutarse. Su sesión se queda.",
       cronOnce: "Una vez, {when}", cronEveryMinute: "Cada minuto", cronEveryMinutes: "Cada {n} minutos",
       cronHourly: "Cada hora en el minuto {n}", cronEveryHours: "Cada {n} horas", cronDaily: "Todos los días a las {time}",
@@ -387,6 +409,7 @@
         });
         pollStats();
         loadCrons();
+        loadIdeas();
         break;
       case "catalog":
         catalog = msg.catalog || catalog;
@@ -486,6 +509,10 @@
       case "crons":
         crons = msg.crons || [];
         refreshCrons();
+        break;
+      case "ideas":
+        ideas = msg.ideas || [];
+        refreshIdeas();
         break;
       case "removed":
         live.delete(msg.id);
@@ -743,6 +770,7 @@
     // Redrawing would take the dragged header from under the finger.
     if (drag) { renderPending = true; return; }
     renderWorkspaces();
+    if ($("ideas-dialog").open) drawIdeas();
     const list = $("sessions");
     list.replaceChildren();
 
@@ -822,8 +850,19 @@
           clock.onclick = (ev) => { ev.stopPropagation(); openCrons(g); };
           head.append(clock);
         }
+        const open = ideasOf(g.id).filter((i) => i.state !== "done");
+        if (open.length) {
+          const bulb = el("button", "icon-btn cron-count");
+          bulb.innerHTML = bulbIcon;
+          bulb.append(String(open.length));
+          bulb.title = t("ideasCount", { n: open.length });
+          bulb.setAttribute("aria-label", `${t("ideasCount", { n: open.length })}: ${g.name}`);
+          bulb.onclick = (ev) => { ev.stopPropagation(); openIdeas(g); };
+          head.append(bulb);
+        }
         // Projects themselves are managed elsewhere; here only what belongs to one project.
         const actions = () => [
+          { label: t("ideas"), run: () => openIdeas(g) },
           { label: t("crons"), run: () => openCrons(g) },
           ...(catalog.sbx ? [{ label: t("sandboxes"), run: () => openSandboxes(g) }] : []),
         ];
@@ -1221,6 +1260,145 @@
   }
 
   $("crons-close").onclick = () => $("crons-dialog").close();
+
+  // MARK: Ideas
+
+  let ideas = [];
+  let ideasOld = false;
+  let ideasFor = null;
+  let ideaError = null;
+  let ideasStale = false;   // changed while one of them was being edited
+  const bulbIcon = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M5.6 10.4C4.4 9.6 3.6 8.3 3.6 6.8a4.4 4.4 0 0 1 8.8 0c0 1.5-.8 2.8-2 3.6v1.2H5.6zM6.4 14h3.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  function loadIdeas() {
+    send({ type: "ideaList" }, (r) => {
+      // A host from before ideas answers "unknown request".
+      ideasOld = !!r.error;
+      ideas = r.ideas || [];
+      refreshIdeas();
+    });
+  }
+
+  // `render` redraws the open dialog too: a launched idea shows the state of its session.
+  const refreshIdeas = () => render();
+
+  // An idea names its project by its folder.
+  const projectPath = (projectID) => (catalog.projects || []).find((p) => p.id === projectID)?.path;
+  function ideasOf(projectID) {
+    const path = projectPath(projectID);
+    return path ? ideas.filter((i) => i.folder === path) : [];
+  }
+
+  // A launched idea is its session: in progress while it runs, to review once it has stopped.
+  function ideaState(idea) {
+    if (idea.state !== "launched") return idea.state;
+    const info = live.get(idea.id);
+    if (!info?.running) return "review";
+    return info.status === "needsInput" ? "needsInput" : "running";
+  }
+  const ideaTitle = (idea) => (idea.text.split("\n")[0] || "").slice(0, 60);
+
+  function openIdeas(group) {
+    ideasFor = group.id;
+    ideaError = null;
+    $("ideas-title").textContent = t("ideasTitle", { name: group.name });
+    $("idea-new").value = "";
+    drawIdeas();
+    $("ideas-dialog").showModal();
+    loadIdeas();
+  }
+
+  function drawIdeas() {
+    const body = $("ideas-body");
+    // Redrawing would take the text from under whoever is writing in it.
+    if (body.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") { ideasStale = true; return; }
+    ideasStale = false;
+    body.replaceChildren();
+    $("idea-form").hidden = ideasOld;
+    if (ideasOld) return body.append(el("p", "error", t("ideasOld")));
+    if (ideaError) body.append(el("p", "error", `${t("ideaFailed")}: ${ideaError}`));
+    const act = (msg) => send(msg, (r) => {
+      ideaError = r.error || null;
+      drawIdeas();
+    });
+    const order = ["needsInput", "review", "running", "launching", "polishing", "ready", "new", "done"];
+    const list = ideasOf(ideasFor).map((idea) => ({ idea, state: ideaState(idea) }))
+      .sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || b.idea.createdAt - a.idea.createdAt);
+    for (const { idea, state } of list) {
+      const item = el("div", "idea-row");
+      item.dataset.state = state;
+      const busy = idea.state === "polishing" || idea.state === "launching";
+      const chip = el("span", "idea-state", t(`ideaState_${state}`));
+      chip.dataset.state = state;
+      const head = el("div", "idea-head");
+      head.append(chip);
+      if (idea.branch) head.append(el("span", "cron-what", idea.branch));
+      item.append(head);
+
+      // Saved when the field is left, as the idea's text and its brief are one edit each.
+      const field = (label, value, key) => {
+        const area = el("textarea");
+        area.value = value;
+        area.rows = Math.min(10, Math.max(2, value.split("\n").length + 1));
+        area.spellcheck = false;
+        area.readOnly = busy;
+        area.setAttribute("aria-label", label);
+        area.onblur = () => {
+          if (area.value.trim() !== value) act({ type: "ideaSet", idea: { ...idea, [key]: area.value } });
+          else if (ideasStale) setTimeout(drawIdeas);
+        };
+        return area;
+      };
+      if (state === "done") {
+        item.append(el("span", "row-title", ideaTitle(idea)));
+      } else {
+        item.append(field(t("ideaText"), idea.text, "text"));
+        if (idea.questions) {
+          item.append(el("span", "changes-note", t("ideaQuestions")));
+          item.append(el("pre", "idea-questions", idea.questions));
+        }
+        if (idea.brief) {
+          item.append(el("span", "changes-note", t("ideaBrief")));
+          item.append(field(t("ideaBrief"), idea.brief, "brief"));
+        }
+      }
+      if (idea.error) item.append(el("p", "error", idea.error));
+
+      const buttons = el("div", "cron-actions");
+      const button = (label, cls, run) => {
+        const b = el("button", cls, label);
+        b.disabled = busy;
+        b.onclick = run;
+        buttons.append(b);
+      };
+      if (idea.state === "new" || idea.state === "ready") {
+        button(t(idea.brief ? "ideaPolishAgain" : "ideaPolish"), idea.brief ? "secondary" : "primary", () => act({ type: "ideaPolish", id: idea.id }));
+        button(t("ideaLaunch"), idea.brief ? "primary" : "secondary", () => act({ type: "ideaLaunch", id: idea.id, ...gridSize() }));
+      }
+      // Its session has the idea's id.
+      if (known(idea.id)) button(t("ideaShow"), "secondary", () => { $("ideas-dialog").close(); select(idea.id); });
+      if (state === "done") button(t("ideaReopen"), "secondary", () => act({ type: "ideaSet", idea: { ...idea, state: "new" } }));
+      else if (!busy) button(t("ideaDone"), "secondary", () => act({ type: "ideaSet", idea: { ...idea, state: "done" } }));
+      button(t("ideaDelete"), "secondary danger", () => {
+        if (confirm(t("confirmIdeaRemove", { title: ideaTitle(idea) }))) act({ type: "ideaRemove", id: idea.id });
+      });
+      item.append(buttons);
+      body.append(item);
+    }
+  }
+
+  $("idea-form").onsubmit = (ev) => {
+    ev.preventDefault();
+    const text = $("idea-new").value.trim();
+    const folder = projectPath(ideasFor);
+    if (!text || !folder) return;
+    send({ type: "ideaAdd", idea: { folder, text } }, (r) => {
+      ideaError = r.error || null;
+      if (!r.error) $("idea-new").value = "";
+      drawIdeas();
+    });
+  };
+  $("ideas-close").onclick = () => $("ideas-dialog").close();
 
   // MARK: Sandboxes
 

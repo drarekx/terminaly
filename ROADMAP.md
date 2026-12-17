@@ -79,6 +79,7 @@ Los permisos de un worker los aprueba la persona (barra y notificación de siemp
 | ✅ ★ | Pausar sesiones y ver el consumo | Pausar/continuar (SIGSTOP al árbol de procesos) y «Detener» para liberar memoria. En el pie de la barra lateral: sesiones abiertas, memoria y CPU; al pulsar, detalle por sesión con la app y el daemon. | M |
 | ✅ | Tareas programadas | Tareas por proyecto que se ejecutan solas a su hora (una vez o con expresión de cron). Las crea el agente (`tly cron add`, skill `terminaly-schedule`); en el proyecto se ve su propósito y se activan, desactivan, ejecutan o eliminan. | M |
 | ✅ | Tareas programadas en la web y en terminaly-server | En el navegador: reloj del proyecto y «Tareas programadas…» (activar, ejecutar, ver sesión, eliminar). Planificador, `tly cron` y skill portados al server. | M |
+| ✅ | Ideas | Bandeja de ideas por proyecto (app, web y `tly idea`). «Pulir»: un modelo (`claude -p`) la convierte en un encargo editable, o pregunta. «Lanzar»: un agente en su worktree y rama `idea/…`, que hace commit y se detiene; se revisa con «Ver cambios». | L |
 | | Coste y tokens | Mostrar el coste y los tokens por sesión cuando el agente los reporte en sus hooks. | M |
 
 ## Infraestructura (continua)

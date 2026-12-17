@@ -105,6 +105,7 @@ enum Snapshot {
             if let topic = env["TERMINALY_SNAPSHOT_HELP"] { renderHelp(topic: topic, to: url.appendingPathComponent("help.png")) }
             if env["TERMINALY_SNAPSHOT_SANDBOXES"] != nil { renderSandboxes(to: url.appendingPathComponent("sandboxes.png")) }
             if env["TERMINALY_SNAPSHOT_CRONS"] != nil { renderCrons(to: url.appendingPathComponent("crons.png")) }
+            if env["TERMINALY_SNAPSHOT_IDEAS"] != nil { renderIdeas(to: url.appendingPathComponent("ideas.png")) }
             if env["TERMINALY_SNAPSHOT_MENUBAR"] != nil { MenuBarItem.renderPreview(to: url.appendingPathComponent("menubar.png")) }
             if env["TERMINALY_SETTINGS_TAB"] != nil {
                 // The app menu's "Settings…" (⌘,) item opens the SwiftUI Settings scene.
@@ -198,6 +199,30 @@ enum Snapshot {
         let infos = Sandbox.parseList((try? JSONSerialization.data(withJSONObject: json)) ?? Data())
         let boxes = zip(infos, rows).map { AppStore.ProjectSandbox(info: $0, sessionID: $1.session, folder: $1.folder) }
         let host = NSHostingView(rootView: SandboxesView(project: project, preview: boxes).environment(store))
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    private static func renderIdeas(to url: URL) {
+        let store = AppStore.shared
+        guard let project = store.visibleProjects.first else { return }
+        var ready = Idea(folder: project.path, text: "Dark mode for the settings page, with a switch that remembers the choice")
+        ready.brief = "Goal: add a dark theme to the settings page and a switch that keeps the choice between visits.\nScope: settings.css and settings.js; the rest of the site stays as it is.\nSteps:\n- colour tokens for both themes\n- the switch, stored in localStorage\nCheck: npm test"
+        ready.state = .ready
+        var asked = Idea(folder: project.path, text: "Export the report")
+        asked.questions = "1. To which format: PDF, CSV or both?\n2. The whole report or only the visible rows?"
+        var launched = Idea(folder: project.path, text: "Retry failed uploads three times before giving up")
+        launched.state = .launched
+        launched.branch = launched.branchName
+        var done = Idea(folder: project.path, text: "Sort the list by date")
+        done.state = .done
+        let host = NSHostingView(rootView: IdeasView(project: project, preview: [launched, ready, asked, done]).environment(store))
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host

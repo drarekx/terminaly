@@ -16,6 +16,7 @@ final class Daemon {
     private var listenSource: DispatchSourceRead?
     private let hooks = HookServer()
     private lazy var crons = CronScheduler(queue: queue)
+    private let ideas = IdeaStore()
     private var idleSince = Date()
     private var idleTimer: DispatchSourceTimer?
     static let idleExitSeconds: TimeInterval = 60
@@ -52,7 +53,16 @@ final class Daemon {
             event.crons = self.crons.jobs
             self.broadcast(event)
         }
-        queue.async { [weak self] in self?.crons.load() }
+        ideas.onChange = { [weak self] in
+            guard let self else { return }
+            var event = Message(type: "ideas")
+            event.ideas = self.ideas.ideas
+            self.broadcast(event)
+        }
+        queue.async { [weak self] in
+            self?.crons.load()
+            self?.ideas.load()
+        }
 
         let ls = DispatchSource.makeReadSource(fileDescriptor: lfd, queue: queue)
         ls.setEventHandler { [weak self] in self?.accept(lfd) }
@@ -89,7 +99,7 @@ final class Daemon {
 
     private func checkIdle() {
         // A scheduled task waiting for its time keeps the host up: nobody else would run it.
-        let busy = !clients.isEmpty || !dying.isEmpty || !stoppingSandboxes.isEmpty || crons.hasEnabled
+        let busy = !clients.isEmpty || !dying.isEmpty || !stoppingSandboxes.isEmpty || crons.hasEnabled || ideasInWork > 0
             || sessions.values.contains { $0.running }
         if busy {
             idleSince = Date()
@@ -302,6 +312,31 @@ final class Daemon {
         case "cronRun":
             guard let id = msg.id, crons.runNow(id) else { reply.error = "no such scheduled task"; break }
 
+        case "ideaList":
+            reply.ideas = ideas.ideas
+
+        case "ideaAdd":
+            guard let idea = msg.idea else { reply.error = "missing idea"; break }
+            switch ideas.add(idea) {
+            case .success(let kept): reply.idea = kept
+            case .failure(let failure): reply.error = failure.message
+            }
+
+        case "ideaSet":
+            guard let idea = msg.idea else { reply.error = "missing idea"; break }
+            reply.error = ideas.edit(idea)
+
+        case "ideaRemove":
+            guard let id = msg.id, ideas.remove(id) else { reply.error = "no such idea"; break }
+
+        case "ideaPolish":
+            guard let id = msg.id else { reply.error = "missing id"; break }
+            reply.error = polishIdea(id)
+
+        case "ideaLaunch":
+            guard let id = msg.id else { reply.error = "missing id"; break }
+            reply.error = launchIdea(id, cols: msg.cols ?? 120, rows: msg.rows ?? 32)
+
         case "shutdown":
             client.send(Frame.json(reply))
             shutdown()
@@ -335,6 +370,7 @@ final class Daemon {
             // A scheduled run whose command failed by itself: the task says so.
             if session.closeWhenDone, !session.closedByHost, let code = session.exitCode, code != 0 {
                 self?.crons.failed(session.id, error: "the run ended with status \(code)")
+                self?.ideas.update(session.id) { $0.error = "the agent ended with status \(code)" }
             }
             self?.stopSandbox(of: session)
         }
@@ -379,6 +415,80 @@ final class Daemon {
         event.sessions = [s.info]
         broadcast(event)
         crons.finished(job.id, error: nil)
+    }
+
+    // MARK: Ideas
+
+    /// Ideas a model or git is busy with: the host stays up until they come back.
+    private var ideasInWork = 0
+
+    /// Asks the model for the idea's brief. nil, or why it did not start.
+    private func polishIdea(_ id: UUID) -> String? {
+        guard let idea = ideas.idea(id) else { return "no such idea" }
+        guard idea.state == .new || idea.state == .ready else { return "the idea is \(idea.state.rawValue)" }
+        ideas.update(id) { $0.state = .polishing; $0.error = nil }
+        ideasInWork += 1
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = IdeaStore.runPolish(idea)
+            self?.queue.async {
+                guard let self else { return }
+                self.ideasInWork -= 1
+                // Deleted or edited meanwhile: the answer is about an idea that is no more.
+                guard self.ideas.idea(id)?.state == .polishing else { return }
+                self.ideas.update(id) { kept in
+                    kept.state = kept.brief == nil ? .new : .ready
+                    switch result {
+                    case .failure(let failure): kept.error = failure.message
+                    case .success(let output):
+                        let (brief, questions) = Idea.parsePolish(output)
+                        if let brief { kept.brief = brief; kept.questions = nil; kept.state = .ready }
+                        else if let questions { kept.questions = questions }
+                        else { kept.error = "the model answered nothing" }
+                    }
+                }
+                self.log("idea \(id) polished: \(self.ideas.idea(id)?.state.rawValue ?? "gone")")
+            }
+        }
+        return nil
+    }
+
+    /// Starts the agent on the idea, in its worktree: a session with the idea's id, which stops when its
+    /// turn is done so nothing stays open with nobody in front of it. nil, or why it did not start.
+    private func launchIdea(_ id: UUID, cols: Int, rows: Int) -> String? {
+        guard let idea = ideas.idea(id) else { return "no such idea" }
+        guard [.new, .ready, .launched].contains(idea.state) else { return "the idea is \(idea.state.rawValue)" }
+        if let old = sessions[id], old.running { return "its session is still running" }
+        let before = idea.state
+        ideas.update(id) { $0.state = .launching; $0.error = nil }
+        ideasInWork += 1
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let place = IdeaStore.prepareWorktree(for: idea)
+            self?.queue.async {
+                guard let self else { return }
+                self.ideasInWork -= 1
+                guard var kept = self.ideas.idea(id), kept.state == .launching else { return }
+                func failed(_ why: String) { self.ideas.update(id) { $0.state = before; $0.error = why } }
+                guard case .success(let (cwd, repo, branch)) = place else {
+                    if case .failure(let failure) = place { failed(failure.message) }
+                    return
+                }
+                if let old = self.sessions[id], old.running { return failed("its session is still running") }
+                kept.branch = branch
+                let s = HostedSession(id: id, command: IdeaStore.agentCommand, cwd: cwd, queue: self.queue,
+                                      title: kept.title, prompt: kept.launchPrompt, projectPath: repo, branch: branch)
+                s.closeWhenDone = true
+                self.wire(s)
+                guard s.start(cols: max(2, min(cols, 1000)), rows: max(1, min(rows, 1000)),
+                              hookPort: self.hooks.port, hookToken: self.hooks.token) else { return failed("spawn failed") }
+                self.sessions[id] = s
+                self.log("idea \(id) \"\(kept.title)\" launched in \(cwd)")
+                var event = Message(type: "sessions")
+                event.sessions = [s.info]
+                self.broadcast(event)
+                self.ideas.update(id) { $0.state = .launched; $0.branch = branch }
+            }
+        }
+        return nil
     }
 
     /// Ending a sandbox session only cuts `sbx run`: the agent inside keeps running, and going back in

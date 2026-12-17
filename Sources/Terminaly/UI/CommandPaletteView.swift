@@ -38,6 +38,8 @@ struct CommandPaletteView: View {
                 all.append(Item(id: "n\(p.id)\(preset.id)", title: String(localized: "New \(preset.label)"), subtitle: p.name,
                                 symbol: "plus") { store.newSession(preset: preset, in: p) })
             }
+            all.append(Item(id: "ideas\(p.id)", title: String(localized: "Ideas…"), subtitle: p.name,
+                            symbol: "lightbulb") { store.ideasProjectID = p.id })
             all.append(Item(id: "crons\(p.id)", title: String(localized: "Scheduled Tasks…"), subtitle: p.name,
                             symbol: "clock.arrow.circlepath") { store.cronsProjectID = p.id })
             if store.sandboxesAvailable {

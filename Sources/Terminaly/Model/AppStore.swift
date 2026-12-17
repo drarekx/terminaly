@@ -41,6 +41,14 @@ final class AppStore {
     var cronsUnsupported = false
     /// Why the host refused the last change to a scheduled task.
     var cronError: String?
+    /// Ideas of every project, as the session host last sent them.
+    var ideas: [Idea] = []
+    /// Project whose "Ideas" sheet is open.
+    var ideasProjectID: UUID?
+    /// The running host predates ideas.
+    var ideasUnsupported = false
+    /// Why the host refused the last change to an idea.
+    var ideaError: String?
     /// Sandbox sessions waiting for sbx to say whether their sandbox still exists.
     @ObservationIgnored private var reopening: Set<UUID> = []
     /// Layout each workspace had before Show Swarm replaced it; runtime only.
@@ -100,6 +108,7 @@ final class AppStore {
             for info in infos where info.running { self.adopt(info) }
             self.scheduleSave()
             self.refreshCrons()
+            self.refreshIdeas()
             completion?()
         }
     }

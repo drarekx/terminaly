@@ -290,6 +290,10 @@ final class TerminalRegistry {
             store?.crons = msg.crons ?? []
             return
         }
+        if msg.type == "ideas" {
+            store?.ideas = msg.ideas ?? []
+            return
+        }
         guard let id = msg.id else { return }
         switch msg.type {
         case "status":

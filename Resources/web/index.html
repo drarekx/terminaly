@@ -173,6 +173,21 @@
   </form>
 </dialog>
 
+<dialog id="ideas-dialog" class="dialog">
+  <div class="login-card wide">
+    <h1 id="ideas-title"></h1>
+    <form id="idea-form" class="idea-form">
+      <textarea id="idea-new" rows="3" data-i18n-placeholder="ideaNew" data-i18n-label="ideaNew" placeholder="New idea for this project"></textarea>
+      <button type="submit" class="primary" data-i18n="ideaAdd">Add Idea</button>
+    </form>
+    <div id="ideas-body" class="changes-body"></div>
+    <p class="changes-note" data-i18n="ideasNote"></p>
+    <div class="dialog-buttons">
+      <button type="button" id="ideas-close" class="secondary" data-i18n="close">Close</button>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="crons-dialog" class="dialog">
   <div class="login-card wide">
     <h1 id="crons-title"></h1>

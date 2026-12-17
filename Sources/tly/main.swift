@@ -37,6 +37,12 @@ tly — Terminaly session host
                                      --schedule is a cron expression in local time, --at "2026-12-07 09:00" or "09:00"
   tly cron enable|disable|run|rm <id>
                                      turn a task on or off, run it now, delete it
+  tly idea [ls] [--all] [--json]     ideas of the project in this folder (or of every project)
+  tly idea add <text...> [--cwd DIR] [--json]
+                                     write an idea down
+  tly idea polish|launch|done|rm <id>
+                                     have a model turn it into a brief; start an agent on it, in its own
+                                     worktree and branch, that commits there and stops; mark it done; delete it
   tly sandbox [ls | stop <name> | rm <name>]
                                      Docker sandboxes (sbx) and the session that shows each one
   tly sandbox bridge [status | install | remove]
@@ -345,6 +351,9 @@ case "sandbox":
 case "cron":
     cronCommand()
 
+case "idea":
+    ideaCommand()
+
 case "sbx-bridge":
     SandboxBridge.run(sandbox: args.first)
 
@@ -501,6 +510,59 @@ func cronCommand() {
         guard matches.count == 1 else { fail(matches.isEmpty ? "no scheduled task \(prefix)" : "ambiguous id \(prefix)") }
         var m = Message(type: ["run": "cronRun", "rm": "cronRemove"][sub!] ?? "cronSet", id: matches[0].id)
         if m.type == "cronSet" { m.enabled = sub == "enable" }
+        _ = call(conn, m)
+
+    default:
+        break
+    }
+}
+
+/// `tly idea ...`: the host keeps the ideas, polishes and launches them; this only asks it.
+func ideaCommand() {
+    let sub = args.first.flatMap { ["ls", "add", "polish", "launch", "done", "rm"].contains($0) ? $0 : nil }
+    if sub != nil { args.removeFirst() }
+    let json = flag("--json")
+    let tooOld = "the running session host is too old for ideas: restart it from Terminaly → Settings → General"
+
+    switch sub ?? "ls" {
+    case "ls":
+        let all = flag("--all")
+        let folder = projectFolder(option("--cwd") ?? FileManager.default.currentDirectoryPath)
+        guard args.isEmpty else { fail("unknown argument \(args[0])") }
+        guard let every = call(connection(), Message(type: "ideaList")).ideas else { fail(tooOld) }
+        let ideas = every.filter { all || $0.folder == folder }
+        if json { printJSON(ideas); break }
+        if ideas.isEmpty { print(all ? "no ideas" : "no ideas in \(folder) (--all lists every project)") }
+        for idea in ideas {
+            print("\(short(idea.id))  \(idea.state.rawValue.padding(toLength: 10, withPad: " ", startingAt: 0))  \(idea.title)")
+            var facts: [String] = []
+            if all { facts.append((idea.folder as NSString).lastPathComponent) }
+            if let branch = idea.branch { facts.append(branch) }
+            if idea.questions != nil { facts.append("the model has questions") }
+            if let e = idea.error { facts.append(e) }
+            if !facts.isEmpty { print("          \(facts.joined(separator: "  ·  "))") }
+        }
+
+    case "add":
+        let folder = projectFolder(option("--cwd") ?? FileManager.default.currentDirectoryPath)
+        let idea = Idea(folder: folder, text: args.joined(separator: " "))
+        if let problem = idea.problem { fail(problem) }
+        var m = Message(type: "ideaAdd")
+        m.idea = idea
+        guard let kept = call(connection(), m).idea else { fail(tooOld) }
+        if json { printJSON(kept) } else { print(short(kept.id)) }
+
+    case "polish", "launch", "done", "rm":
+        guard let prefix = args.first?.lowercased() else { fail("usage: tly idea \(sub!) <id>") }
+        let conn = connection()
+        let matches = (call(conn, Message(type: "ideaList")).ideas ?? []).filter { $0.id.uuidString.lowercased().hasPrefix(prefix) }
+        guard matches.count == 1 else { fail(matches.isEmpty ? "no idea \(prefix)" : "ambiguous id \(prefix)") }
+        var m = Message(type: ["polish": "ideaPolish", "launch": "ideaLaunch", "rm": "ideaRemove"][sub!] ?? "ideaSet", id: matches[0].id)
+        if m.type == "ideaSet" {
+            var idea = matches[0]
+            idea.state = .done
+            m.idea = idea
+        }
         _ = call(conn, m)
 
     default:

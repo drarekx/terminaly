@@ -40,7 +40,10 @@ final class WebServer {
                                                "kill", "stats",
                                                // Scheduled tasks: seen, switched, run and deleted. Never created
                                                // (`cronAdd`): a task carries a command.
-                                               "cronList", "cronSet", "cronRun", "cronRemove"]
+                                               "cronList", "cronSet", "cronRun", "cronRemove",
+                                               // Ideas: all of it. One carries text, never a command, and
+                                               // `ideaAdd` is checked below: only into a project.
+                                               "ideaList", "ideaAdd", "ideaSet", "ideaRemove", "ideaPolish", "ideaLaunch"]
 
     init(config: WebConfig, webRoot: URL) {
         self.config = config
@@ -690,6 +693,12 @@ final class WebBridge {
         case .json:
             guard let msg = frame.message, WebServer.allowedRequests.contains(msg.type) else {
                 server?.log("blocked request from browser: \(frame.message?.type ?? "?")")
+                return
+            }
+            // An agent would be started there: the page names one of the projects, not any folder.
+            if msg.type == "ideaAdd", let folder = msg.idea?.folder,
+               !(AppStateFile.load().projects ?? []).contains(where: { $0.path == folder }) {
+                server?.log("blocked idea from browser: not a project folder")
                 return
             }
         case .output:

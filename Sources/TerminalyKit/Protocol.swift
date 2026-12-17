@@ -82,9 +82,9 @@ public struct FrameDecoder {
 /// Flat control message. `type` selects the meaning; unused fields stay nil.
 ///
 /// Requests: hello, list, create, attach, detach, resize, send, kill, remove, logs, result, pause, continue, stats,
-/// cronList, cronAdd, cronSet, cronRemove, cronRun
+/// cronList, cronAdd, cronSet, cronRemove, cronRun, ideaList, ideaAdd, ideaSet, ideaRemove, ideaPolish, ideaLaunch
 /// Replies echo `reqID`. Events (no reqID): sessions, status, exited, removed, resized (another client set the size),
-/// crons (the scheduled tasks changed)
+/// crons (the scheduled tasks changed), ideas (the ideas changed)
 public struct Message: Codable {
     public var type: String
     public var reqID: Int?
@@ -128,6 +128,11 @@ public struct Message: Codable {
     public var crons: [CronJob]?
     public var cron: CronJob?
     public var enabled: Bool?
+    /// Ideas: `ideaList` replies with all of them and the `ideas` event carries them after any change.
+    /// `ideaAdd` takes one (folder and text) and replies with it as kept; `ideaSet` takes its text, brief
+    /// and whether it is done. `ideaPolish` and `ideaLaunch` answer at once: how it went comes in the event.
+    public var ideas: [Idea]?
+    public var idea: Idea?
 
     public init(type: String, reqID: Int? = nil, id: UUID? = nil) {
         self.type = type

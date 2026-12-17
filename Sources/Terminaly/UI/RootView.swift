@@ -66,6 +66,14 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: Binding(
+            get: { store.ideasProjectID != nil },
+            set: { if !$0 { store.ideasProjectID = nil } }
+        )) {
+            if let p = store.project(store.ideasProjectID) {
+                IdeasView(project: p).environment(store)
+            }
+        }
+        .sheet(isPresented: Binding(
             get: { store.cronsProjectID != nil },
             set: { if !$0 { store.cronsProjectID = nil } }
         )) {
