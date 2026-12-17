@@ -699,8 +699,11 @@ enum SelfTest {
         let dir = TerminalyPaths.stateDir.appendingPathComponent("fake-idea")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let scripts = [
-            "polish": "#!/bin/sh\ncase \"$1\" in *vague*) printf 'QUESTIONS\\n1. Which one?\\n';; *) printf 'Goal: built.\\nCheck: true\\n';; esac\n",
-            "agent": "#!/bin/sh\nprintf '%s' \"$1\" > prompt.txt\ngit branch --show-current > branch.txt\nsleep 30\n",
+            // The prompt is the last argument: before it, the flag that names or resumes the conversation.
+            "polish": "#!/bin/sh\nfor a; do p=$a; done\necho \"$1\" >> \"$(dirname \"$0\")/polish.args\"\ncase \"$p\" in *'now says'*) printf 'Goal: built as told.\\nCheck: true\\n';; *vague*) printf 'QUESTIONS\\n1. Which one?\\n2. What colour?\\n';; *) printf 'Goal: built.\\nCheck: true\\n';; esac\n",
+            // Commits its prompt and reports through the hook, as an agent ending its turn; or, told to
+            // "trust", asks at its terminal and says nothing, as an agent that is not up yet.
+            "agent": "#!/bin/sh\ncase \"$1\" in *trust*) printf 'Trust this folder?'; sleep 30; exit;; esac\nprintf '%s\\n' \"$1\" >> prompt.txt\ngit branch --show-current > branch.txt\ngit add -A && git -c user.name=t -c user.email=t@t commit -qm work\nsleep 2\ncurl -s -o /dev/null -X POST -H \"X-Terminaly-Token: $TERMINALY_HOOK_TOKEN\" -d '{\"session_id\":\"conv-1\",\"last_assistant_message\":\"Report: done.\"}' \"http://127.0.0.1:$TERMINALY_HOOK_PORT/hook/$TERMINALY_SESSION_ID/Stop\"\nsleep 30\n",
         ]
         for (name, body) in scripts {
             let url = dir.appendingPathComponent(name)
@@ -726,13 +729,32 @@ enum SelfTest {
         let invalid = Idea(folder: "relative", text: "x").problem != nil && Idea(folder: "/tmp", text: " \n").problem != nil
         // A page sends only the folder and the text.
         let lenient = (try? JSONDecoder().decode(Idea.self, from: Data(#"{"folder":"/tmp/p","text":"x"}"#.utf8)))?.state == .new
-        print("0 ideas: named=\(named) bare=\(bare) parsed=\(parsed) prompt=\(prompt) invalid=\(invalid) lenient=\(lenient)")
-        return named && bare && parsed && prompt && invalid && lenient
+        // Going on with it: the questions one by one, the answers next to them, what the model is told.
+        let questions = Idea.splitQuestions("1. Which format?\n   PDF or CSV\n\n2) All rows?\n- And a third")
+        let split = questions == ["1. Which format?\nPDF or CSV", "2) All rows?", "- And a third"]
+            && Idea.splitQuestions("Which one do you mean?") == ["Which one do you mean?"]
+            && Idea.answers(to: questions, ["PDF", " ", "no"]) == "1. Which format?\nPDF or CSV\n→ PDF\n\n- And a third\n→ no"
+            && Idea.answers(to: questions, ["", ""]) == nil
+        idea.note(.model, "1. Which?")
+        idea.note(.agent, "Report")
+        let refine = idea.refinePrompt("smaller")
+        let refined = refine.contains("The brief so far:\nGoal: x") && refine.contains("You: 1. Which?") && !refine.contains("Report")
+            && refine.contains("Its author now says:\nsmaller") && idea.followPrompt("more").hasPrefix("more\n") && idea.followPrompt("more").contains("Goal: x")
+        for i in 0..<60 { idea.note(.me, "note \(i)") }
+        idea.note(.me, "  ")
+        let capped = idea.thread?.count == Idea.maxNotes && idea.thread?.last?.text == "note 59"
+        let stat = Idea.parseShortstat(" 3 files changed, 40 insertions(+), 2 deletions(-)")
+        let one = Idea.parseShortstat(" 1 file changed, 1 insertion(+)")
+        let counted = stat == (3, 40, 2) && one == (1, 1, 0) && Idea.parseShortstat("") == (0, 0, 0)
+        print("0 ideas: named=\(named) bare=\(bare) parsed=\(parsed) prompt=\(prompt) invalid=\(invalid) lenient=\(lenient) split=\(split) refined=\(refined) capped=\(capped) counted=\(counted)")
+        return named && bare && parsed && prompt && invalid && lenient && split && refined && capped && counted
     }
 
     private static func ideaRunChecks(_ store: AppStore) async -> Bool {
-        let repo = TerminalyPaths.stateDir.appendingPathComponent("selftest-idea").resolvingSymlinksInPath()
-        try? FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        let repoDir = TerminalyPaths.stateDir.appendingPathComponent("selftest-idea")
+        try? FileManager.default.createDirectory(at: repoDir, withIntermediateDirectories: true)
+        // As git names it (/private/var, not /var): the project is matched by its path.
+        let repo = URL(fileURLWithPath: realpath(repoDir.path, nil).map { String(cString: $0) } ?? repoDir.path)
         for args in [["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]] {
             _ = try? Git.runSync(args, in: repo.path)
         }
@@ -757,6 +779,22 @@ enum SelfTest {
         store.editIdea(answered)
         let edited = await waitUntil(3) { now(vague.id)?.state == .ready && now(vague.id)?.questions == nil }
 
+        // The model's questions answered from the idea: it goes on with its conversation and writes the brief.
+        store.addIdea("another vague one", to: project)
+        _ = await waitUntil(3) { store.ideas(in: project).count == 3 }
+        guard let asked = store.ideas(in: project).first(where: { $0.text == "another vague one" }) else { return false }
+        store.polishIdea(asked.id)
+        _ = await waitUntil(10) { now(asked.id)?.questions != nil }
+        let listed = Idea.splitQuestions(now(asked.id)?.questions ?? "").count == 2 && now(asked.id)?.thread?.last?.who == .model
+        store.sayToIdea(asked.id, "1. Which one?\n→ the first")
+        let flags = TerminalyPaths.stateDir.appendingPathComponent("fake-idea/polish.args")
+        let answeredIt = await waitUntil(10) { now(asked.id)?.state == .ready && now(asked.id)?.brief == "Goal: built as told.\nCheck: true" }
+            && now(asked.id)?.questions == nil && now(asked.id)?.thread?.map(\.who) == [.model, .me]
+            && (try? String(contentsOf: flags, encoding: .utf8))?.contains("--resume") == true
+        // And a brief changed by saying what to change.
+        store.sayToIdea(idea.id, "make it smaller")
+        let refined = await waitUntil(10) { now(idea.id)?.brief == "Goal: built as told.\nCheck: true" }
+
         store.launchIdea(idea.id)
         let launched = await waitUntil(10) { now(idea.id)?.state == .launched && store.session(idea.id) != nil }
         let session = store.session(idea.id)
@@ -764,24 +802,58 @@ enum SelfTest {
         let worktree = session?.worktreePath ?? ""
         let adopted = session?.projectID == project.id && session?.title == "Selftest idea"
             && branch?.hasPrefix("idea/selftest-idea-") == true && session?.branch == branch
-        let briefed = await waitUntil(5) { FileManager.default.fileExists(atPath: worktree + "/branch.txt") }
-            && (try? String(contentsOfFile: worktree + "/prompt.txt", encoding: .utf8))?.hasPrefix("Goal: built.") == true
-            && (try? String(contentsOfFile: worktree + "/branch.txt", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) == branch
+        // The file is there, empty, a moment before git writes the branch into it.
+        let briefed = await waitUntil(5) {
+            (try? String(contentsOfFile: worktree + "/branch.txt", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) == branch
+        } && (try? String(contentsOfFile: worktree + "/prompt.txt", encoding: .utf8))?.hasPrefix("Goal: built as told.") == true
         let stage = store.stage(of: now(idea.id) ?? idea) == .running
         // Not twice while its session runs.
         store.launchIdea(idea.id)
         let refused = await waitUntil(3) { store.ideaError?.contains("still running") == true }
-        var finished = now(idea.id) ?? idea
+        // Its turn ends: the session stops, the report is in the thread and its branch is counted.
+        let reported = await waitUntil(12) { store.stage(of: now(idea.id) ?? idea) == .review && now(idea.id)?.changes?.commits == 1 }
+            && now(idea.id)?.thread?.last == now(idea.id)?.thread?.last(where: { $0.who == .agent })
+            && now(idea.id)?.thread?.last?.text == "Report: done." && now(idea.id)?.changes?.uncommitted == false
+        // Said more: the stopped session starts again on it, in the same worktree.
+        store.sayToIdea(idea.id, "also the empty case")
+        let resumed = await waitUntil(8) { store.session(idea.id)?.status != .exited && now(idea.id)?.thread?.last?.who == .me }
+        let followed = await waitUntil(12) { store.stage(of: now(idea.id) ?? idea) == .review && now(idea.id)?.changes?.commits == 2 }
+            && (try? String(contentsOfFile: worktree + "/prompt.txt", encoding: .utf8))?.contains("also the empty case") == true
+            && now(idea.id)?.thread?.filter { $0.who == .agent }.count == 2
+        // Merged: into the project's branch, and its worktree, its branch and its session are gone.
+        store.mergeIdea(idea.id)
+        let target = (try? Git.runSync(["branch", "--show-current"], in: repo.path))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let merged = await waitUntil(10) { now(idea.id)?.state == .done && store.session(idea.id) == nil }
+            && now(idea.id)?.merged == target && now(idea.id)?.branch == nil
+            && FileManager.default.fileExists(atPath: repo.path + "/prompt.txt") && !FileManager.default.fileExists(atPath: worktree)
+            && (try? Git.runSync(["branch", "--list", branch ?? "?"], in: repo.path))?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true
+
+        // An agent that asks at its terminal before it is up says nothing by its hooks: the idea asks for
+        // its author. Discarded while it waits: its work is gone and the idea is back where it was.
+        store.addIdea("trust me", to: project)
+        _ = await waitUntil(3) { store.ideas(in: project).contains { $0.text == "trust me" } }
+        guard let quiet = store.ideas(in: project).first(where: { $0.text == "trust me" }) else { return false }
+        store.launchIdea(quiet.id)
+        let waiting = await waitUntil(12) { store.stage(of: now(quiet.id) ?? quiet) == .needsInput }
+        let quietTree = store.session(quiet.id)?.worktreePath ?? ""
+        let quietBranch = now(quiet.id)?.branch ?? "?"
+        store.mergeIdea(quiet.id)
+        let kept = await waitUntil(3) { store.ideaError?.contains("still at it") == true }
+        store.discardIdea(quiet.id)
+        let discarded = await waitUntil(12) { now(quiet.id)?.state == .new && store.session(quiet.id) == nil }
+            && now(quiet.id)?.branch == nil && !quietTree.isEmpty && !FileManager.default.fileExists(atPath: quietTree)
+            && (try? Git.runSync(["branch", "--list", quietBranch], in: repo.path))?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true
+
+        var finished = now(vague.id) ?? vague
         finished.state = .done
         store.editIdea(finished)
-        let done = await waitUntil(3) { now(idea.id)?.state == .done }
-        store.removeIdea(vague.id)
-        store.removeIdea(idea.id)
+        let done = await waitUntil(3) { now(vague.id)?.state == .done }
+        for each in store.ideas(in: project) { store.removeIdea(each.id) }
         let removed = await waitUntil(3) { store.ideas(in: project).isEmpty }
-        if session != nil { store.deleteSession(idea.id) }
         store.removeProject(project)
-        print("9f ideas: polished=\(polished) edited=\(edited) launched=\(launched) adopted=\(adopted) briefed=\(briefed) running=\(stage) refused=\(refused) done=\(done) removed=\(removed)")
-        return polished && edited && launched && adopted && briefed && stage && refused && done && removed
+        print("9f ideas: polished=\(polished) edited=\(edited) asked=\(listed) answered=\(answeredIt) refined=\(refined) launched=\(launched) adopted=\(adopted) briefed=\(briefed) running=\(stage) refused=\(refused) reported=\(reported) resumed=\(resumed) followed=\(followed) merged=\(merged) waiting=\(waiting) kept=\(kept) discarded=\(discarded) done=\(done) removed=\(removed)")
+        return polished && edited && listed && answeredIt && refined && launched && adopted && briefed && stage && refused
+            && reported && resumed && followed && merged && waiting && kept && discarded && done && removed
     }
 
     private static func webChangesChecks(_ store: AppStore, project: Project) async -> Bool {

@@ -39,7 +39,11 @@ final class HostedSession {
     private var pendingInput: [UInt8] = []
     private var exitSource: DispatchSourceProcess?
     private var ring = RingBuffer(capacity: 2 * 1024 * 1024)
-    private var hookDriven = false
+    private(set) var hookDriven = false
+    /// Started on a task with nobody in front of it, and expected to say when its turn ends (hooks). If it
+    /// goes quiet without having said anything, it is waiting at its terminal: a question asked before the
+    /// agent is up, like whether to trust the folder. Set before `start`.
+    var quietMeansWaiting = false
     /// A scheduled run: nobody is in front of it, so it does not stay open once done. The command runs
     /// without a shell to fall back to, and an agent is hung up when its turn ends. Set before `start`.
     var closeWhenDone = false
@@ -280,6 +284,15 @@ final class HostedSession {
             guard let self else { return }
             let text = Self.plainText(self.turnOutput)
             self.finishTurn(result: text.isEmpty ? nil : text, idle: true)
+            // A while longer than a turn's end: an agent that is slow to come up draws its screen and goes
+            // quiet too, a moment before its first hook.
+            if self.quietMeansWaiting && self.running && !self.hookDriven {
+                let turn = self.turns
+                self.queue.asyncAfter(deadline: .now() + 6) { [weak self] in
+                    guard let self, self.running, !self.hookDriven, self.turns == turn, self.status == "idle" else { return }
+                    self.setStatus("needsInput", detail: "Waiting at its terminal", alert: true)
+                }
+            }
         }
         quietTimer = item
         queue.asyncAfter(deadline: .now() + 2, execute: item)
@@ -390,7 +403,7 @@ final class HostedSession {
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func setStatus(_ new: String, detail: String? = nil, quiet: Bool = false, force: Bool = false) {
+    private func setStatus(_ new: String, detail: String? = nil, quiet: Bool = false, force: Bool = false, alert: Bool = false) {
         let old = status
         let oldDetail = self.detail
         self.detail = detail
@@ -400,7 +413,7 @@ final class HostedSession {
         if old == new && new != "needsInput" && !force && detail == oldDetail { return }
         status = new
         // Notifications only for hook-driven sessions; output heuristics are too noisy.
-        let notify = !quiet && hookDriven && (new == "needsInput" || (new == "idle" && old == "working"))
+        let notify = alert || (!quiet && hookDriven && (new == "needsInput" || (new == "idle" && old == "working")))
         onStatus?(self, detail, notify)
     }
 }

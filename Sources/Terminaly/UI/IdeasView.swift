@@ -23,7 +23,7 @@ struct IdeasView: View {
             Divider().overlay(Theme.hairline)
             content
                 .frame(maxWidth: .infinity, alignment: .topLeading)
-                .frame(height: 380)
+                .frame(height: 480)
             if let error = store.ideaError {
                 Text(error)
                     .font(Theme.Font.caption)
@@ -32,7 +32,7 @@ struct IdeasView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
-                Text("Polish has a model turn the idea into a brief you can edit. Launch starts an agent on it in its own branch and worktree: it commits there and stops, and you review it.")
+                Text("Polish has a model turn the idea into a brief. Launch starts an agent on it in its own branch: it commits there and stops. Go on with either from the idea, then merge its branch or discard it.")
                     .font(Theme.Font.caption)
                     .foregroundStyle(Theme.tertiaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -43,7 +43,7 @@ struct IdeasView: View {
             }
         }
         .padding(22)
-        .frame(width: 660)
+        .frame(width: 700)
         .background(Theme.elevated)
         .preferredColorScheme(.dark)
         .environment(\.workspaceAccent, store.accent.color)
@@ -151,12 +151,22 @@ private struct IdeaRow: View {
     let isPreview: Bool
     let close: () -> Void
 
-    private enum Field { case text, brief }
+    private enum Field: Hashable { case text, brief, say, answer(Int) }
     @State private var text = ""
     @State private var brief = ""
+    @State private var say = ""
+    @State private var answers: [String] = []
+    @State private var wholeThread = false
     @FocusState private var focus: Field?
 
-    private var busy: Bool { stage == .polishing || stage == .launching }
+    private var busy: Bool { stage == .polishing || stage == .launching || stage == .merging }
+    private var questions: [String] { idea.questions.map(Idea.splitQuestions) ?? [] }
+    /// The model's questions show where they are answered, not twice.
+    private var notes: [Idea.Note] {
+        var all = idea.thread ?? []
+        if idea.questions != nil, all.last?.who == .model { all.removeLast() }
+        return wholeThread ? all : Array(all.suffix(3))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -172,8 +182,15 @@ private struct IdeaRow: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .textSelection(.enabled)
+                } else if let merged = idea.merged {
+                    Text("Merged into \(merged)").font(Theme.Font.caption).foregroundStyle(Theme.tertiaryText)
                 }
                 Spacer()
+                if let changes = idea.changes {
+                    Text(store.changesLabel(changes))
+                        .font(Theme.Font.caption)
+                        .foregroundStyle(changes.uncommitted ? SessionStatus.needsInput.text : Theme.secondaryText)
+                }
             }
             if stage == .done {
                 Text(idea.title).font(Theme.Font.body).foregroundStyle(Theme.secondaryText).lineLimit(1)
@@ -182,22 +199,15 @@ private struct IdeaRow: View {
                     .focused($focus, equals: .text)
                     .disabled(busy)
                     .accessibilityLabel(Text("Idea"))
-                if let questions = idea.questions {
-                    Text("The model asks. Answer in the idea's text and polish again:")
-                        .font(Theme.Font.caption)
-                        .foregroundStyle(SessionStatus.needsInput.text)
-                    Text(questions)
-                        .font(Theme.Font.body)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 if idea.brief != nil {
                     Text("Brief for the agent").font(Theme.Font.caption).foregroundStyle(Theme.tertiaryText)
                     IdeaEditor(text: $brief, focused: focus == .brief, height: height(of: brief, lines: 3...9), mono: true)
                         .focused($focus, equals: .brief)
-                        .disabled(busy)
+                        .disabled(busy || idea.state == .launched)
                         .accessibilityLabel(Text("Brief for the agent"))
                 }
+                thread
+                if !questions.isEmpty { asked }
             }
             if let error = idea.error {
                 Text(error)
@@ -206,6 +216,7 @@ private struct IdeaRow: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if stage != .done && questions.isEmpty { follow }
             buttons
         }
         .padding(.horizontal, 4)
@@ -213,8 +224,94 @@ private struct IdeaRow: View {
         .opacity(stage == .done ? 0.7 : 1)
         .onAppear { reset() }
         // Saved when the field is left; what the host sends back replaces it unless it is being written in.
-        .onChange(of: focus) { old, _ in if old != nil { save() } }
-        .onChange(of: idea) { _, _ in if focus == nil { reset() } }
+        .onChange(of: focus) { old, _ in if old == .text || old == .brief { save() } }
+        .onChange(of: idea) { _, _ in if focus != .text && focus != .brief { reset() } }
+    }
+
+    /// What was said about the idea since it was written: its author, the model's questions, the agent's reports.
+    @ViewBuilder
+    private var thread: some View {
+        let count = (idea.thread ?? []).count
+        if !notes.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                if !wholeThread && count > notes.count + (idea.questions != nil ? 1 : 0) {
+                    Button("Show Everything Said") { wholeThread = true }
+                        .buttonStyle(.plain)
+                        .font(Theme.Font.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(who(note.who))
+                            .font(Theme.Font.caption)
+                            .foregroundStyle(note.who == .me ? Theme.tertiaryText : SessionStatus.working.text)
+                            .frame(width: 52, alignment: .leading)
+                        Text(note.text)
+                            .font(Theme.Font.body)
+                            .foregroundStyle(note.who == .me ? Theme.secondaryText : Theme.text)
+                            .lineLimit(wholeThread ? nil : 8)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    /// The model's questions, each with its answer.
+    private var asked: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("The model asks before writing the brief:")
+                .font(Theme.Font.caption)
+                .foregroundStyle(SessionStatus.needsInput.text)
+            ForEach(Array(questions.enumerated()), id: \.offset) { i, question in
+                Text(question)
+                    .font(Theme.Font.body)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                TextField("Your answer", text: answer(i), axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(Theme.Font.body)
+                    .lineLimit(1...4)
+                    .padding(7)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.05)))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.hairline, lineWidth: 1))
+                    .focused($focus, equals: .answer(i))
+                    .disabled(busy)
+            }
+            Button("Answer") {
+                guard let message = Idea.answers(to: questions, answers) else { return }
+                act { store.sayToIdea(idea.id, message) }
+                answers = []
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(isPreview || busy || Idea.answers(to: questions, answers) == nil)
+            .help("Send the answers to the model, which writes the brief")
+        }
+    }
+
+    /// Where the idea goes on: to the model while there is only a brief, to its agent once launched.
+    private var follow: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField(idea.state == .launched ? LocalizedStringKey("Tell its agent what is next…")
+                                               : LocalizedStringKey("Tell the model what to change…"),
+                      text: $say, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(Theme.Font.body)
+                .lineLimit(1...5)
+                .padding(7)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.05)))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.hairline, lineWidth: 1))
+                .focused($focus, equals: .say)
+                .onSubmit { send() }
+            Button("Send") { send() }
+                .buttonStyle(SecondaryButtonStyle(compact: true))
+                .disabled(say.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .help(idea.state == .launched ? LocalizedStringKey("Its agent goes on with its conversation, also if it had stopped")
+                                               : LocalizedStringKey("The model writes the brief again with this taken in"))
+        }
+        .disabled(isPreview || busy)
     }
 
     @ViewBuilder
@@ -223,7 +320,8 @@ private struct IdeaRow: View {
             if idea.state == .new || idea.state == .ready {
                 if idea.brief == nil {
                     Button("Polish") { act { store.polishIdea(idea.id) } }
-                        .buttonStyle(PrimaryButtonStyle())
+                        // Answering is what comes next while the model waits for it.
+                        .buttonStyle(questions.isEmpty ? AnyButtonStyle(PrimaryButtonStyle()) : AnyButtonStyle(SecondaryButtonStyle(compact: true)))
                         .help("A model reads the project and writes the brief")
                     Button("Launch") { act { store.launchIdea(idea.id) } }
                         .buttonStyle(SecondaryButtonStyle(compact: true))
@@ -231,25 +329,45 @@ private struct IdeaRow: View {
                 } else {
                     Button("Polish Again") { act { store.polishIdea(idea.id) } }
                         .buttonStyle(SecondaryButtonStyle(compact: true))
+                        .help("The model writes the brief from the idea's text, from scratch")
                     Button("Launch") { act { store.launchIdea(idea.id) } }
                         .buttonStyle(PrimaryButtonStyle())
                         .help("Start an agent on the brief, in its own branch and worktree")
                 }
             }
-            if store.session(idea.id) != nil {
+            if let session = store.session(idea.id) {
                 Button("Show Session") {
                     store.show(idea.id)
                     close()
                 }
                 .buttonStyle(SecondaryButtonStyle(compact: true))
+                if store.canShowChanges(session) {
+                    Button("Show Changes…") {
+                        close()
+                        // One sheet at a time: this one has to be gone first.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.changesSessionID = idea.id }
+                    }
+                    .buttonStyle(SecondaryButtonStyle(compact: true))
+                }
+            }
+            if idea.state == .launched {
+                if idea.branch != nil {
+                    Button("Merge…") { store.confirmMergeIdea(idea) }
+                        .buttonStyle(stage == .review ? AnyButtonStyle(PrimaryButtonStyle()) : AnyButtonStyle(SecondaryButtonStyle(compact: true)))
+                        .disabled(stage != .review)
+                        .help("Merge its branch into the project's and remove its worktree and session")
+                }
+                Button("Discard…") { store.confirmDiscardIdea(idea) }
+                    .buttonStyle(SecondaryButtonStyle(compact: true, destructive: true))
+                    .help("Delete its worktree, its branch and its session; the idea stays")
             }
             Spacer()
             if stage == .done {
-                Button("Reopen") { set(.new) }.buttonStyle(SecondaryButtonStyle(compact: true))
+                if idea.merged == nil { Button("Reopen") { set(.new) }.buttonStyle(SecondaryButtonStyle(compact: true)) }
             } else if !busy {
                 Button("Done") { set(.done) }
                     .buttonStyle(SecondaryButtonStyle(compact: true))
-                    .help("Merged or dropped: it leaves the count")
+                    .help("Settled some other way: it leaves the count")
             }
             Button("Delete…") { store.confirmRemoveIdea(idea) }
                 .buttonStyle(SecondaryButtonStyle(compact: true, destructive: true))
@@ -260,10 +378,33 @@ private struct IdeaRow: View {
     private var tint: Color {
         switch stage {
         case .needsInput, .review: SessionStatus.needsInput.text
-        case .running, .polishing, .launching: SessionStatus.working.text
+        case .running, .polishing, .launching, .merging: SessionStatus.working.text
         case .ready: SessionStatus.idle.text
         case .new, .done: Theme.secondaryText
         }
+    }
+
+    private func who(_ who: Idea.Note.Who) -> LocalizedStringKey {
+        switch who {
+        case .me: "You"
+        case .model: "Model"
+        case .agent: "Agent"
+        }
+    }
+
+    private func answer(_ i: Int) -> Binding<String> {
+        Binding(get: { i < answers.count ? answers[i] : "" },
+                set: { new in
+                    if answers.count <= i { answers += Array(repeating: "", count: i + 1 - answers.count) }
+                    answers[i] = new
+                })
+    }
+
+    private func send() {
+        let message = say.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isEmpty else { return }
+        act { store.sayToIdea(idea.id, message) }
+        say = ""
     }
 
     private func height(of text: String, lines: ClosedRange<Int>) -> CGFloat {
@@ -300,4 +441,11 @@ private struct IdeaRow: View {
         edited.state = state
         store.editIdea(edited)
     }
+}
+
+/// Two button styles in one place: SwiftUI wants a single type.
+private struct AnyButtonStyle: ButtonStyle {
+    private let make: (Configuration) -> AnyView
+    init<S: ButtonStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
+    func makeBody(configuration: Configuration) -> some View { make(configuration) }
 }

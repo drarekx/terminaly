@@ -434,8 +434,26 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .idea-head { display: flex; align-items: center; gap: 8px; }
 .idea-state { font: 600 11px var(--sans); color: var(--text-2); }
 .idea-state[data-state="needsInput"], .idea-state[data-state="review"] { color: var(--needs); }
-.idea-state[data-state="running"], .idea-state[data-state="polishing"], .idea-state[data-state="launching"] { color: var(--working); }
+.idea-state[data-state="running"], .idea-state[data-state="polishing"], .idea-state[data-state="launching"],
+.idea-state[data-state="merging"] { color: var(--working); }
+.idea-changes { margin-left: auto; font-size: 11px; color: var(--text-2); white-space: nowrap; }
+.idea-changes[data-loose] { color: var(--needs); }
+.idea-thread { display: flex; flex-direction: column; gap: 6px; padding: 2px 0; }
+.idea-note { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; font-size: 13px; }
+.idea-who { font-size: 11px; color: var(--working); padding-top: 2px; }
+.idea-note[data-who="me"] .idea-who { color: var(--text-3); }
+.idea-note[data-who="me"] .idea-said { color: var(--text-2); }
+.idea-said { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.idea-note[data-short] .idea-said { display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
+.idea-more { align-self: flex-start; height: auto; padding: 0; background: none; border: 0; font-size: 12px; color: var(--text-2); text-decoration: underline; cursor: pointer; }
+.idea-asks { font-size: 12px; color: var(--needs); }
+.idea-question { font-size: 13px; color: var(--text); white-space: pre-wrap; }
+.idea-row input[type="text"] { font-size: 13px; }
+.idea-answer { align-self: flex-start; height: 28px; padding: 0 12px; font-size: 12px; }
+.idea-follow { display: flex; align-items: flex-end; gap: 6px; }
+.idea-follow textarea { flex: 1; min-height: 34px; resize: vertical; }
+.idea-follow button { height: 34px; padding: 0 12px; font-size: 12px; }
 .idea-state[data-state="ready"] { color: var(--idle); }
 .idea-questions { margin: 0; padding: 8px 10px; white-space: pre-wrap; font: 12px var(--sans); color: var(--text);
   background: var(--ground); border: 1px solid var(--hairline); border-radius: 7px; }
-@media (pointer: coarse) { .idea-row textarea { font-size: 16px; } }  /* under 16px iOS zooms the page on focus */
+@media (pointer: coarse) { .idea-row textarea, .idea-row input[type="text"] { font-size: 16px; } }  /* under 16px iOS zooms the page on focus */

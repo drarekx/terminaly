@@ -217,12 +217,17 @@ enum Snapshot {
         ready.state = .ready
         var asked = Idea(folder: project.path, text: "Export the report")
         asked.questions = "1. To which format: PDF, CSV or both?\n2. The whole report or only the visible rows?"
+        asked.thread = [Idea.Note(who: .model, text: asked.questions ?? "")]
         var launched = Idea(folder: project.path, text: "Retry failed uploads three times before giving up")
         launched.state = .launched
         launched.branch = launched.branchName
+        launched.thread = [Idea.Note(who: .agent, text: "Uploads now retry three times, one second apart. Ran npm test: 42 passed. Left open: the retry count is fixed."),
+                           Idea.Note(who: .me, text: "Make the count a setting, default three"),
+                           Idea.Note(who: .agent, text: "Added uploads.retries to the settings, default 3, with a test. npm test: 43 passed.")]
+        launched.changes = Idea.Changes(commits: 2, files: 3, added: 58, removed: 4, uncommitted: false)
         var done = Idea(folder: project.path, text: "Sort the list by date")
         done.state = .done
-        let host = NSHostingView(rootView: IdeasView(project: project, preview: [launched, ready, asked, done]).environment(store))
+        let host = NSHostingView(rootView: IdeasView(project: project, preview: ProcessInfo.processInfo.environment["TERMINALY_SNAPSHOT_IDEAS"] == "2" ? [asked, ready, done] : [launched, ready, asked, done]).environment(store))
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host

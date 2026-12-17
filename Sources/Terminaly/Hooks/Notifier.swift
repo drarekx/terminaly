@@ -38,6 +38,17 @@ enum Notifier {
         UNUserNotificationCenter.current().add(req)
     }
 
+    /// Not about a session: `info` says what to open.
+    static func post(title: String, body: String, id: String, info: [String: String]) {
+        guard available, UserDefaults.standard.object(forKey: "notificationsEnabled") as? Bool ?? true else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.userInfo = info
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+    }
+
     static func updateBadge(count: Int) {
         NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
     }

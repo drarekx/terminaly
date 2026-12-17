@@ -43,7 +43,8 @@ final class WebServer {
                                                "cronList", "cronSet", "cronRun", "cronRemove",
                                                // Ideas: all of it. One carries text, never a command, and
                                                // `ideaAdd` is checked below: only into a project.
-                                               "ideaList", "ideaAdd", "ideaSet", "ideaRemove", "ideaPolish", "ideaLaunch"]
+                                               "ideaList", "ideaAdd", "ideaSet", "ideaRemove", "ideaPolish", "ideaLaunch",
+                                               "ideaSay", "ideaMerge", "ideaDiscard"]
 
     init(config: WebConfig, webRoot: URL) {
         self.config = config

@@ -164,7 +164,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let raw = response.notification.request.content.userInfo["sessionID"] as? String,
+        let info = response.notification.request.content.userInfo
+        if let raw = info["ideasProjectID"] as? String, let project = UUID(uuidString: raw) {
+            await MainActor.run {
+                NSApp.activate()
+                AppStore.shared.ideasProjectID = project
+            }
+            return
+        }
+        guard let raw = info["sessionID"] as? String,
               let id = UUID(uuidString: raw) else { return }
         let action = response.actionIdentifier
         await MainActor.run {

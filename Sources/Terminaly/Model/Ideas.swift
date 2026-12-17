@@ -7,7 +7,7 @@ import TerminalyKit
 extension AppStore {
     /// What an idea shows: its own state or, once launched, what its session is doing.
     enum IdeaStage: String {
-        case new, polishing, ready, launching, running, needsInput, review, done
+        case new, polishing, ready, launching, running, needsInput, review, merging, done
 
         var label: String {
             switch self {
@@ -18,13 +18,14 @@ extension AppStore {
             case .running: String(localized: "In progress")
             case .needsInput: String(localized: "Needs input")
             case .review: String(localized: "To review")
+            case .merging: String(localized: "Finishing…")
             case .done: String(localized: "Done")
             }
         }
 
         /// What needs its author first.
         var order: Int {
-            [.needsInput, .review, .running, .launching, .polishing, .ready, .new, .done].firstIndex(of: self) ?? 0
+            [.needsInput, .review, .running, .merging, .launching, .polishing, .ready, .new, .done].firstIndex(of: self) ?? 0
         }
     }
 
@@ -35,6 +36,7 @@ extension AppStore {
         case .ready: return .ready
         case .launching: return .launching
         case .done: return .done
+        case .merging: return .merging
         case .launched:
             // Its session has the idea's id: in progress while it runs, to review once it has stopped.
             guard let session = session(idea.id), session.status != .exited else { return .review }
@@ -81,6 +83,66 @@ extension AppStore {
 
     func launchIdea(_ id: UUID) {
         ideaRequest(Message(type: "ideaLaunch", id: id))
+    }
+
+    /// What its author says next: to the model while there is only a brief, to its agent once launched.
+    func sayToIdea(_ id: UUID, _ text: String) {
+        var m = Message(type: "ideaSay", id: id)
+        m.text = text
+        ideaRequest(m)
+    }
+
+    func mergeIdea(_ id: UUID) {
+        ideaRequest(Message(type: "ideaMerge", id: id))
+    }
+
+    func discardIdea(_ id: UUID) {
+        ideaRequest(Message(type: "ideaDiscard", id: id))
+    }
+
+    func confirmMergeIdea(_ idea: Idea) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Merge “\(idea.title)” into the project?")
+        alert.informativeText = String(localized: "Its branch is merged into the one the project's folder is on, and its worktree, its branch and its session are removed. Nothing is pushed. If it does not merge cleanly, nothing changes.")
+        alert.addButton(withTitle: String(localized: "Merge"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        if alert.runModal() == .alertFirstButtonReturn { mergeIdea(idea.id) }
+    }
+
+    func confirmDiscardIdea(_ idea: Idea) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Discard the work on “\(idea.title)”?")
+        alert.informativeText = String(localized: "Its worktree, its branch and its session are deleted, with everything the agent did. The idea and its brief stay, to launch again. This cannot be undone.")
+        alert.addButton(withTitle: String(localized: "Discard"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        if alert.runModal() == .alertFirstButtonReturn { discardIdea(idea.id) }
+    }
+
+    /// "2 commits · 3 files · +40 −2".
+    func changesLabel(_ c: Idea.Changes) -> String {
+        var parts = [c.commits == 1 ? String(localized: "1 commit") : String(localized: "\(c.commits) commits")]
+        if c.files > 0 {
+            parts.append(c.files == 1 ? String(localized: "1 file") : String(localized: "\(c.files) files"))
+            parts.append("+\(c.added) −\(c.removed)")
+        }
+        if c.uncommitted { parts.append(String(localized: "changes without a commit")) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The list the host sent. A polish that ended while nobody was looking at the ideas says so.
+    func applyIdeas(_ new: [Idea]) {
+        let old = ideas
+        ideas = new
+        for idea in new {
+            guard old.first(where: { $0.id == idea.id })?.state == .polishing, idea.state != .polishing,
+                  let project = projects.first(where: { $0.path == idea.folder }),
+                  !(NSApp.isActive && ideasProjectID == project.id) else { continue }
+            let body = idea.error ?? (idea.questions != nil ? String(localized: "The model has questions")
+                                                            : String(localized: "The brief is ready"))
+            Notifier.post(title: "\(idea.title) · \(project.name)", body: body, id: "idea-\(idea.id.uuidString)",
+                          info: ["ideasProjectID": project.id.uuidString])
+        }
     }
 
     func removeIdea(_ id: UUID) {

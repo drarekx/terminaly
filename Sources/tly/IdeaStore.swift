@@ -17,6 +17,7 @@ final class IdeaStore {
         for i in ideas.indices where ideas[i].state == .polishing || ideas[i].state == .launching {
             ideas[i].state = ideas[i].brief == nil ? .new : .ready
         }
+        for i in ideas.indices where ideas[i].state == .merging { ideas[i].state = .launched }
     }
 
     private func changed() {
@@ -46,7 +47,7 @@ final class IdeaStore {
     func edit(_ new: Idea) -> String? {
         guard let i = ideas.firstIndex(where: { $0.id == new.id }) else { return "no such idea" }
         var idea = ideas[i]
-        if idea.state == .polishing || idea.state == .launching { return "wait: the idea is being worked on" }
+        if [.polishing, .launching, .merging].contains(idea.state) { return "wait: the idea is being worked on" }
         let text = new.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let brief = new.brief?.trimmingCharacters(in: .whitespacesAndNewlines)
         // The questions were about the text as it was.
@@ -97,13 +98,16 @@ final class IdeaStore {
 
     /// Blocks until the model answers: never on the daemon queue. Through the user's interactive shell, as
     /// sessions are, so the command is found the same way.
-    static func runPolish(_ idea: Idea) -> Result<String, CronError> {
+    /// `resume` goes on with the model's earlier conversation about the idea, which remembers what it read
+    /// of the project; `session` names a new one, to go on with later.
+    static func runPolish(_ idea: Idea, prompt: String, resume: String? = nil, session: String? = nil) -> Result<String, CronError> {
+        let flags = resume.map { "--resume \(HostedSession.shellQuote($0)) " } ?? session.map { "--session-id \(HostedSession.shellQuote($0)) " } ?? ""
         // A container may have no SHELL and no zsh.
         let shell = ProcessInfo.processInfo.environment["SHELL"]
             ?? ["/bin/zsh", "/bin/bash"].first { FileManager.default.isExecutableFile(atPath: $0) } ?? "/bin/sh"
         let p = Process()
         p.executableURL = URL(fileURLWithPath: shell)
-        p.arguments = ["-i", "-c", "printf '\\n%s\\n' \(HostedSession.shellQuote(Idea.outputMark)); \(polishCommand) \(HostedSession.shellQuote(idea.polishPrompt))"]
+        p.arguments = ["-i", "-c", "printf '\\n%s\\n' \(HostedSession.shellQuote(Idea.outputMark)); \(polishCommand) \(flags)\(HostedSession.shellQuote(prompt))"]
         p.currentDirectoryURL = URL(fileURLWithPath: FileManager.default.fileExists(atPath: idea.folder) ? idea.folder : NSHomeDirectory())
         var env = ProcessInfo.processInfo.environment
         // A shell that asks whether to update itself would wait for an answer nobody gives.
@@ -148,5 +152,64 @@ final class IdeaStore {
         } catch {
             return .failure(CronError(error.localizedDescription))
         }
+    }
+
+    // MARK: Its branch
+
+    /// Blocks on git. What the idea's branch holds that the project's folder does not, and whether the
+    /// agent left work without a commit.
+    static func changes(of idea: Idea) -> Idea.Changes? {
+        guard let branch = idea.branch else { return nil }
+        guard let count = try? Git.runSync(["rev-list", "--count", "HEAD..\(branch)"], in: idea.folder) else { return nil }
+        let stat = Idea.parseShortstat((try? Git.runSync(["diff", "--shortstat", "HEAD...\(branch)"], in: idea.folder)) ?? "")
+        let loose = idea.worktree.flatMap { try? Git.runSync(["status", "--porcelain"], in: $0) } ?? ""
+        return Idea.Changes(commits: Int(count.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0, files: stat.files,
+                            added: stat.added, removed: stat.removed,
+                            uncommitted: !loose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    /// Blocks on git. Merges the idea's branch into the one the project's folder is on, then removes its
+    /// worktree and the branch. Nothing is forced: anything in the way stops it and leaves all as it was.
+    /// The branch it went into.
+    static func merge(_ idea: Idea) -> Result<String, CronError> {
+        guard let branch = idea.branch, let repo = try? Git.mainRepository(of: idea.folder) else {
+            return .failure(CronError("the idea has no branch to merge"))
+        }
+        func git(_ args: [String], in dir: String) -> String? {
+            (try? Git.runSync(args, in: dir))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let worktree = idea.worktree.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
+        if let worktree, git(["status", "--porcelain"], in: worktree)?.isEmpty != true {
+            return .failure(CronError("the agent left changes without a commit: tell it to commit them, or look at them in its session"))
+        }
+        guard let count = git(["rev-list", "--count", "HEAD..\(branch)"], in: idea.folder) else {
+            return .failure(CronError("the branch \(branch) is gone"))
+        }
+        if count == "0" { return .failure(CronError("nothing to merge: the branch has no commits of its own")) }
+        if git(["status", "--porcelain", "-uno"], in: idea.folder)?.isEmpty != true {
+            return .failure(CronError("the project has changes without a commit: commit or stash them first"))
+        }
+        let target = git(["branch", "--show-current"], in: idea.folder).flatMap { $0.isEmpty ? nil : $0 } ?? "HEAD"
+        do {
+            _ = try Git.runSync(["merge", "--no-edit", branch], in: idea.folder)
+        } catch {
+            _ = try? Git.runSync(["merge", "--abort"], in: idea.folder)
+            return .failure(CronError("\(branch) does not merge cleanly into \(target): merge it by hand"))
+        }
+        // Merged: what is left of them is only clutter, and a failure here loses nothing.
+        if let worktree { _ = try? Git.runSync(["worktree", "remove", worktree], in: repo) }
+        _ = try? Git.runSync(["branch", "-d", branch], in: repo)
+        return .success(target)
+    }
+
+    /// Blocks on git. Throws the idea's work away: its worktree, with whatever is in it, and its branch.
+    static func discard(_ idea: Idea) -> CronError? {
+        guard let branch = idea.branch, let repo = try? Git.mainRepository(of: idea.folder) else { return nil }
+        if let worktree = idea.worktree, FileManager.default.fileExists(atPath: worktree) {
+            do { _ = try Git.runSync(["worktree", "remove", "--force", worktree], in: repo) }
+            catch { return CronError("could not remove its worktree: \(error.localizedDescription)") }
+        }
+        _ = try? Git.runSync(["branch", "-D", branch], in: repo)
+        return nil
     }
 }

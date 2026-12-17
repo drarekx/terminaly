@@ -60,16 +60,23 @@
       cronFailed: "Could not change the task", cronOn: "Run “{title}” on schedule",
       cronRun: "Run Now", cronShow: "Show Session", cronDelete: "Delete…",
       ideas: "Ideas…", ideasTitle: "Ideas · {name}", ideasCount: "Ideas: {n} open",
-      ideasNote: "Write an idea down in a line or two. Polish has a model turn it into a brief you can edit. Launch starts an agent on it in its own branch and worktree: it commits there and stops, and you review it.",
+      ideasNote: "Write an idea down in a line or two. Polish has a model turn it into a brief. Launch starts an agent on it in its own branch: it commits there and stops. Go on with either from the idea, then merge its branch or discard it.",
       ideasOld: "The session host running now is older than this page and knows nothing about ideas. Restart it to use them.",
       ideaNew: "New idea for this project", ideaAdd: "Add Idea", ideaFailed: "Could not change the idea",
-      ideaText: "Idea", ideaBrief: "Brief for the agent", ideaQuestions: "The model asks. Answer in the idea's text and polish again:",
+      ideaText: "Idea", ideaBrief: "Brief for the agent", ideaQuestions: "The model asks before writing the brief:",
+      ideaAnswer: "Your answer", ideaAnswerSend: "Answer", ideaSend: "Send",
+      ideaSayModel: "Tell the model what to change…", ideaSayAgent: "Tell its agent what is next…",
+      ideaMerge: "Merge…", ideaDiscard: "Discard…", ideaMerged: "Merged into {branch}", ideaThreadAll: "Show everything said",
+      confirmIdeaMerge: "Merge “{title}” into the project? Its branch is merged into the one the project's folder is on, and its worktree, its branch and its session are removed. Nothing is pushed. If it does not merge cleanly, nothing changes.",
+      confirmIdeaDiscard: "Discard the work on “{title}”? Its worktree, its branch and its session are deleted, with everything the agent did. The idea stays. This cannot be undone.",
+      ideaWho_me: "You", ideaWho_model: "Model", ideaWho_agent: "Agent",
+      ideaCommits: "{n} commits", ideaFile: "1 file", ideaFiles: "{n} files", ideaUncommitted: "changes without a commit",
       ideaPolish: "Polish", ideaPolishAgain: "Polish Again", ideaLaunch: "Launch", ideaShow: "Show Session",
       ideaDone: "Done", ideaReopen: "Reopen", ideaDelete: "Delete…",
       confirmIdeaRemove: "Delete the idea “{title}”? Its session and its branch stay.",
       ideaState_new: "Written down", ideaState_polishing: "Polishing…", ideaState_ready: "Ready to launch",
       ideaState_launching: "Launching…", ideaState_running: "In progress", ideaState_needsInput: "Needs input",
-      ideaState_review: "To review", ideaState_done: "Done",
+      ideaState_review: "To review", ideaState_done: "Done", ideaState_merging: "Finishing…",
       confirmCronRemove: "Delete the scheduled task “{title}”? It will not run again. Its session stays.",
       cronOnce: "Once, {when}", cronEveryMinute: "Every minute", cronEveryMinutes: "Every {n} minutes",
       cronHourly: "Every hour at minute {n}", cronEveryHours: "Every {n} hours", cronDaily: "Every day at {time}",
@@ -125,16 +132,23 @@
       cronFailed: "No se ha podido cambiar la tarea", cronOn: "Ejecutar «{title}» a su hora",
       cronRun: "Ejecutar ahora", cronShow: "Ver sesión", cronDelete: "Eliminar…",
       ideas: "Ideas…", ideasTitle: "Ideas · {name}", ideasCount: "Ideas: {n} abiertas",
-      ideasNote: "Apunta una idea en una línea o dos. Pulir hace que un modelo la convierta en un encargo que puedes editar. Lanzar arranca un agente con él en su propia rama y worktree: hace commit ahí y se detiene, y tú lo revisas.",
+      ideasNote: "Apunta una idea en una línea o dos. Pulir hace que un modelo la convierta en un encargo. Lanzar arranca un agente con él en su propia rama: hace commit ahí y se detiene. Sigue con cualquiera de los dos desde la idea y, al final, fusiona su rama o descártala.",
       ideasOld: "El servicio de sesiones en marcha es anterior a esta página y no conoce las ideas. Reinícialo para usarlas.",
       ideaNew: "Idea nueva para este proyecto", ideaAdd: "Añadir idea", ideaFailed: "No se ha podido cambiar la idea",
-      ideaText: "Idea", ideaBrief: "Encargo para el agente", ideaQuestions: "El modelo pregunta. Responde en el texto de la idea y vuelve a pulir:",
+      ideaText: "Idea", ideaBrief: "Encargo para el agente", ideaQuestions: "El modelo pregunta antes de escribir el encargo:",
+      ideaAnswer: "Tu respuesta", ideaAnswerSend: "Responder", ideaSend: "Enviar",
+      ideaSayModel: "Dile al modelo qué cambiar…", ideaSayAgent: "Dile a su agente qué sigue…",
+      ideaMerge: "Fusionar…", ideaDiscard: "Descartar…", ideaMerged: "Fusionada en {branch}", ideaThreadAll: "Mostrar todo lo dicho",
+      confirmIdeaMerge: "¿Fusionar «{title}» en el proyecto? Su rama se fusiona en la que tiene la carpeta del proyecto, y se quitan su worktree, su rama y su sesión. No se hace push. Si no se fusiona limpiamente, no cambia nada.",
+      confirmIdeaDiscard: "¿Descartar el trabajo de «{title}»? Se eliminan su worktree, su rama y su sesión, con todo lo que hizo el agente. La idea se queda. No se puede deshacer.",
+      ideaWho_me: "Tú", ideaWho_model: "Modelo", ideaWho_agent: "Agente",
+      ideaCommits: "{n} commits", ideaFile: "1 archivo", ideaFiles: "{n} archivos", ideaUncommitted: "cambios sin commit",
       ideaPolish: "Pulir", ideaPolishAgain: "Pulir otra vez", ideaLaunch: "Lanzar", ideaShow: "Ver sesión",
       ideaDone: "Hecha", ideaReopen: "Reabrir", ideaDelete: "Eliminar…",
       confirmIdeaRemove: "¿Eliminar la idea «{title}»? Su sesión y su rama se quedan.",
       ideaState_new: "Apuntada", ideaState_polishing: "Puliendo…", ideaState_ready: "Lista para lanzar",
       ideaState_launching: "Lanzando…", ideaState_running: "En marcha", ideaState_needsInput: "Pide respuesta",
-      ideaState_review: "Por revisar", ideaState_done: "Hecha",
+      ideaState_review: "Por revisar", ideaState_done: "Hecha", ideaState_merging: "Terminando…",
       confirmCronRemove: "¿Eliminar la tarea programada «{title}»? No volverá a ejecutarse. Su sesión se queda.",
       cronOnce: "Una vez, {when}", cronEveryMinute: "Cada minuto", cronEveryMinutes: "Cada {n} minutos",
       cronHourly: "Cada hora en el minuto {n}", cronEveryHours: "Cada {n} horas", cronDaily: "Todos los días a las {time}",
@@ -1268,6 +1282,8 @@
   let ideasFor = null;
   let ideaError = null;
   let ideasStale = false;   // changed while one of them was being edited
+  const ideaDrafts = new Map();   // what is being written to an idea and not sent yet, kept across redraws
+  const ideaWhole = new Set();    // ideas whose whole thread is shown
   const bulbIcon = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M5.6 10.4C4.4 9.6 3.6 8.3 3.6 6.8a4.4 4.4 0 0 1 8.8 0c0 1.5-.8 2.8-2 3.6v1.2H5.6zM6.4 14h3.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   function loadIdeas() {
@@ -1298,6 +1314,16 @@
   }
   const ideaTitle = (idea) => (idea.text.split("\n")[0] || "").slice(0, 60);
 
+  // The model's questions one by one (`Idea.splitQuestions`): a numbered or bulleted line starts one.
+  function splitQuestions(text) {
+    const out = [];
+    for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
+      if (/^(\d+[.)]|[-*•])\s+/.test(line) || !out.length) out.push(line);
+      else out[out.length - 1] += "\n" + line;
+    }
+    return out;
+  }
+
   function openIdeas(group) {
     ideasFor = group.id;
     ideaError = null;
@@ -1311,7 +1337,7 @@
   function drawIdeas() {
     const body = $("ideas-body");
     // Redrawing would take the text from under whoever is writing in it.
-    if (body.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") { ideasStale = true; return; }
+    if (body.contains(document.activeElement) && ["TEXTAREA", "INPUT"].includes(document.activeElement.tagName)) { ideasStale = true; return; }
     ideasStale = false;
     body.replaceChildren();
     $("idea-form").hidden = ideasOld;
@@ -1321,18 +1347,30 @@
       ideaError = r.error || null;
       drawIdeas();
     });
-    const order = ["needsInput", "review", "running", "launching", "polishing", "ready", "new", "done"];
+    const order = ["needsInput", "review", "running", "merging", "launching", "polishing", "ready", "new", "done"];
     const list = ideasOf(ideasFor).map((idea) => ({ idea, state: ideaState(idea) }))
       .sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || b.idea.createdAt - a.idea.createdAt);
     for (const { idea, state } of list) {
       const item = el("div", "idea-row");
       item.dataset.state = state;
-      const busy = idea.state === "polishing" || idea.state === "launching";
+      const busy = ["polishing", "launching", "merging"].includes(idea.state);
+      const draft = ideaDrafts.get(idea.id) || {};
+      const keep = (key, value) => ideaDrafts.set(idea.id, { ...ideaDrafts.get(idea.id), [key]: value });
       const chip = el("span", "idea-state", t(`ideaState_${state}`));
       chip.dataset.state = state;
       const head = el("div", "idea-head");
       head.append(chip);
       if (idea.branch) head.append(el("span", "cron-what", idea.branch));
+      else if (idea.merged) head.append(el("span", "changes-note", t("ideaMerged", { branch: idea.merged })));
+      if (idea.changes) {
+        const c = idea.changes;
+        const parts = [c.commits === 1 ? "1 commit" : t("ideaCommits", { n: c.commits })];
+        if (c.files) parts.push(c.files === 1 ? t("ideaFile") : t("ideaFiles", { n: c.files }), `+${c.added} −${c.removed}`);
+        if (c.uncommitted) parts.push(t("ideaUncommitted"));
+        const sum = el("span", "idea-changes", parts.join(" · "));
+        if (c.uncommitted) sum.dataset.loose = "1";
+        head.append(sum);
+      }
       item.append(head);
 
       // Saved when the field is left, as the idea's text and its brief are one edit each.
@@ -1341,7 +1379,7 @@
         area.value = value;
         area.rows = Math.min(10, Math.max(2, value.split("\n").length + 1));
         area.spellcheck = false;
-        area.readOnly = busy;
+        area.readOnly = busy || (key === "brief" && idea.state === "launched");
         area.setAttribute("aria-label", label);
         area.onblur = () => {
           if (area.value.trim() !== value) act({ type: "ideaSet", idea: { ...idea, [key]: area.value } });
@@ -1353,13 +1391,80 @@
         item.append(el("span", "row-title", ideaTitle(idea)));
       } else {
         item.append(field(t("ideaText"), idea.text, "text"));
-        if (idea.questions) {
-          item.append(el("span", "changes-note", t("ideaQuestions")));
-          item.append(el("pre", "idea-questions", idea.questions));
-        }
         if (idea.brief) {
           item.append(el("span", "changes-note", t("ideaBrief")));
           item.append(field(t("ideaBrief"), idea.brief, "brief"));
+        }
+        // What was said since: its author, the model's questions, the agent's reports. The questions
+        // still to answer show below, where they are answered.
+        let notes = idea.thread || [];
+        if (idea.questions && notes.at(-1)?.who === "model") notes = notes.slice(0, -1);
+        const whole = ideaWhole.has(idea.id);
+        if (notes.length) {
+          const thread = el("div", "idea-thread");
+          if (!whole && notes.length > 3) {
+            const more = el("button", "idea-more", t("ideaThreadAll"));
+            more.type = "button";
+            more.onclick = () => { ideaWhole.add(idea.id); drawIdeas(); };
+            thread.append(more);
+          }
+          for (const note of whole ? notes : notes.slice(-3)) {
+            const row = el("div", "idea-note");
+            row.dataset.who = note.who;
+            if (!whole) row.dataset.short = "1";
+            row.append(el("span", "idea-who", t(`ideaWho_${note.who}`)), el("span", "idea-said", note.text));
+            thread.append(row);
+          }
+          item.append(thread);
+        }
+        const say = (text) => {
+          ideaDrafts.delete(idea.id);
+          document.activeElement?.blur?.();
+          act({ type: "ideaSay", id: idea.id, text, ...gridSize() });
+        };
+        if (idea.questions) {
+          item.append(el("span", "idea-asks", t("ideaQuestions")));
+          const questions = splitQuestions(idea.questions);
+          const answers = draft.answers || [];
+          questions.forEach((q, i) => {
+            item.append(el("span", "idea-question", q));
+            const input = el("input");
+            input.type = "text";
+            input.placeholder = t("ideaAnswer");
+            input.setAttribute("aria-label", `${t("ideaAnswer")}: ${q}`);
+            input.value = answers[i] || "";
+            input.disabled = busy;
+            input.oninput = () => { answers[i] = input.value; keep("answers", answers); };
+            item.append(input);
+          });
+          const answer = el("button", "primary idea-answer", t("ideaAnswerSend"));
+          answer.type = "button";
+          answer.disabled = busy;
+          answer.onclick = () => {
+            const text = questions.map((q, i) => ((answers[i] || "").trim() ? `${q}\n→ ${answers[i].trim()}` : null)).filter(Boolean).join("\n\n");
+            if (text) say(text);
+          };
+          item.append(answer);
+        } else if (["new", "ready", "launched"].includes(idea.state)) {
+          // Where the idea goes on: to the model while there is only a brief, to its agent once launched.
+          const follow = el("form", "idea-follow");
+          const area = el("textarea");
+          area.rows = 1;
+          area.placeholder = t(idea.state === "launched" ? "ideaSayAgent" : "ideaSayModel");
+          area.setAttribute("aria-label", area.placeholder);
+          area.value = draft.say || "";
+          area.oninput = () => keep("say", area.value);
+          // Enter sends on a keyboard; on a phone it is a new line and the button sends.
+          area.onkeydown = (ev) => {
+            if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && !matchMedia("(pointer: coarse)").matches) { ev.preventDefault(); follow.requestSubmit(); }
+          };
+          const go = el("button", "secondary", t("ideaSend"));
+          follow.onsubmit = (ev) => {
+            ev.preventDefault();
+            if (area.value.trim()) say(area.value.trim());
+          };
+          follow.append(area, go);
+          item.append(follow);
         }
       }
       if (idea.error) item.append(el("p", "error", idea.error));
@@ -1377,7 +1482,19 @@
       }
       // Its session has the idea's id.
       if (known(idea.id)) button(t("ideaShow"), "secondary", () => { $("ideas-dialog").close(); select(idea.id); });
-      if (state === "done") button(t("ideaReopen"), "secondary", () => act({ type: "ideaSet", idea: { ...idea, state: "new" } }));
+      if (idea.state === "launched") {
+        if (idea.branch) {
+          button(t("ideaMerge"), state === "review" ? "primary" : "secondary", () => {
+            if (confirm(t("confirmIdeaMerge", { title: ideaTitle(idea) }))) act({ type: "ideaMerge", id: idea.id });
+          });
+          // Not while its agent is still at it.
+          if (state !== "review") buttons.lastChild.disabled = true;
+        }
+        button(t("ideaDiscard"), "secondary danger", () => {
+          if (confirm(t("confirmIdeaDiscard", { title: ideaTitle(idea) }))) act({ type: "ideaDiscard", id: idea.id });
+        });
+      }
+      if (state === "done") { if (!idea.merged) button(t("ideaReopen"), "secondary", () => act({ type: "ideaSet", idea: { ...idea, state: "new" } })); }
       else if (!busy) button(t("ideaDone"), "secondary", () => act({ type: "ideaSet", idea: { ...idea, state: "done" } }));
       button(t("ideaDelete"), "secondary danger", () => {
         if (confirm(t("confirmIdeaRemove", { title: ideaTitle(idea) }))) act({ type: "ideaRemove", id: idea.id });
@@ -1399,6 +1516,8 @@
     });
   };
   $("ideas-close").onclick = () => $("ideas-dialog").close();
+  // What changed while a field had the focus shows once it is left.
+  $("ideas-body").addEventListener("focusout", () => { if (ideasStale) setTimeout(drawIdeas); });
 
   // MARK: Sandboxes
 

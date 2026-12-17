@@ -82,7 +82,7 @@ public struct FrameDecoder {
 /// Flat control message. `type` selects the meaning; unused fields stay nil.
 ///
 /// Requests: hello, list, create, attach, detach, resize, send, kill, remove, logs, result, pause, continue, stats,
-/// cronList, cronAdd, cronSet, cronRemove, cronRun, ideaList, ideaAdd, ideaSet, ideaRemove, ideaPolish, ideaLaunch
+/// cronList, cronAdd, cronSet, cronRemove, cronRun, ideaList, ideaAdd, ideaSet, ideaRemove, ideaPolish, ideaLaunch, ideaSay, ideaMerge, ideaDiscard
 /// Replies echo `reqID`. Events (no reqID): sessions, status, exited, removed, resized (another client set the size),
 /// crons (the scheduled tasks changed), ideas (the ideas changed)
 public struct Message: Codable {

@@ -43,6 +43,9 @@ tly — Terminaly session host
   tly idea polish|launch|done|rm <id>
                                      have a model turn it into a brief; start an agent on it, in its own
                                      worktree and branch, that commits there and stops; mark it done; delete it
+  tly idea show <id>                 its brief, what was said about it and what its branch holds
+  tly idea say <id> <text...>        go on with it: to the model before it is launched, to its agent after
+  tly idea merge|discard <id>        merge its branch into the project's and clean up, or throw its work away
   tly sandbox [ls | stop <name> | rm <name>]
                                      Docker sandboxes (sbx) and the session that shows each one
   tly sandbox bridge [status | install | remove]
@@ -519,7 +522,7 @@ func cronCommand() {
 
 /// `tly idea ...`: the host keeps the ideas, polishes and launches them; this only asks it.
 func ideaCommand() {
-    let sub = args.first.flatMap { ["ls", "add", "polish", "launch", "done", "rm"].contains($0) ? $0 : nil }
+    let sub = args.first.flatMap { ["ls", "add", "polish", "launch", "done", "rm", "show", "say", "merge", "discard"].contains($0) ? $0 : nil }
     if sub != nil { args.removeFirst() }
     let json = flag("--json")
     let tooOld = "the running session host is too old for ideas: restart it from Terminaly → Settings → General"
@@ -552,11 +555,44 @@ func ideaCommand() {
         guard let kept = call(connection(), m).idea else { fail(tooOld) }
         if json { printJSON(kept) } else { print(short(kept.id)) }
 
-    case "polish", "launch", "done", "rm":
+    case "polish", "launch", "done", "rm", "show", "say", "merge", "discard":
         guard let prefix = args.first?.lowercased() else { fail("usage: tly idea \(sub!) <id>") }
         let conn = connection()
-        let matches = (call(conn, Message(type: "ideaList")).ideas ?? []).filter { $0.id.uuidString.lowercased().hasPrefix(prefix) }
+        guard let every = call(conn, Message(type: "ideaList")).ideas else { fail(tooOld) }
+        let matches = every.filter { $0.id.uuidString.lowercased().hasPrefix(prefix) }
         guard matches.count == 1 else { fail(matches.isEmpty ? "no idea \(prefix)" : "ambiguous id \(prefix)") }
+        if sub == "show" {
+            let idea = matches[0]
+            if json { printJSON(idea); break }
+            print("\(short(idea.id))  \(idea.state.rawValue)  \(idea.branch ?? idea.merged.map { "merged into \($0)" } ?? "")\n\n\(idea.text)")
+            if let brief = idea.brief { print("\nBrief:\n\(brief)") }
+            for note in idea.thread ?? [] { print("\n[\(note.who.rawValue)] \(note.text)") }
+            if let c = idea.changes {
+                print("\n\(c.commits) commits, \(c.files) files, +\(c.added) -\(c.removed)\(c.uncommitted ? ", and changes without a commit" : "")")
+            }
+            if let e = idea.error { print("\nError: \(e)") }
+            break
+        }
+        if sub == "say" {
+            var m = Message(type: "ideaSay", id: matches[0].id)
+            m.text = args.dropFirst().joined(separator: " ")
+            if m.text?.isEmpty != false { fail("usage: tly idea say <id> <text>") }
+            _ = call(conn, m)
+            break
+        }
+        if sub == "merge" || sub == "discard" {
+            _ = call(conn, Message(type: sub == "merge" ? "ideaMerge" : "ideaDiscard", id: matches[0].id))
+            // Git works elsewhere and the outcome comes later: wait for it, to say how it went.
+            for _ in 0..<300 {
+                usleep(200_000)
+                guard let now = call(conn, Message(type: "ideaList")).ideas?.first(where: { $0.id == matches[0].id }) else { break }
+                if now.state == .merging { continue }
+                if let error = now.error { fail(error) }
+                print(sub == "merge" ? "merged into \(now.merged ?? "?")" : "discarded")
+                break
+            }
+            break
+        }
         var m = Message(type: ["polish": "ideaPolish", "launch": "ideaLaunch", "rm": "ideaRemove"][sub!] ?? "ideaSet", id: matches[0].id)
         if m.type == "ideaSet" {
             var idea = matches[0]

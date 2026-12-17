@@ -255,19 +255,7 @@ final class Daemon {
             s.terminate()
 
         case "remove":
-            guard let id = msg.id, let s = sessions.removeValue(forKey: id) else { reply.error = "no such session"; break }
-            s.onOutput = nil
-            s.onStatus = nil
-            s.onExit = nil
-            if s.running {
-                dying[id] = s
-                s.onExit = { [weak self] s in
-                    self?.dying[s.id] = nil
-                    self?.stopSandbox(of: s)
-                }
-            }
-            s.terminate()
-            broadcast(Message(type: "removed", id: id))
+            guard let id = msg.id, drop(id) else { reply.error = "no such session"; break }
 
         case "pause", "continue":
             guard let id = msg.id, let s = sessions[id], s.running else { reply.error = "no such session"; break }
@@ -333,6 +321,14 @@ final class Daemon {
             guard let id = msg.id else { reply.error = "missing id"; break }
             reply.error = polishIdea(id)
 
+        case "ideaSay":
+            guard let id = msg.id else { reply.error = "missing id"; break }
+            reply.error = sayToIdea(id, msg.text ?? "", cols: msg.cols ?? 120, rows: msg.rows ?? 32)
+
+        case "ideaMerge", "ideaDiscard":
+            guard let id = msg.id else { reply.error = "missing id"; break }
+            reply.error = closeIdea(id, merge: msg.type == "ideaMerge")
+
         case "ideaLaunch":
             guard let id = msg.id else { reply.error = "missing id"; break }
             reply.error = launchIdea(id, cols: msg.cols ?? 120, rows: msg.rows ?? 32)
@@ -346,6 +342,25 @@ final class Daemon {
             reply.error = "unknown request \(msg.type)"
         }
         client.send(Frame.json(reply))
+    }
+
+    /// Forgets a session, ending it first if it runs. false if there is none.
+    @discardableResult
+    private func drop(_ id: UUID) -> Bool {
+        guard let s = sessions.removeValue(forKey: id) else { return false }
+        s.onOutput = nil
+        s.onStatus = nil
+        s.onExit = nil
+        if s.running {
+            dying[id] = s
+            s.onExit = { [weak self] s in
+                self?.dying[s.id] = nil
+                self?.stopSandbox(of: s)
+            }
+        }
+        s.terminate()
+        broadcast(Message(type: "removed", id: id))
+        return true
     }
 
     private func wire(_ s: HostedSession) {
@@ -364,6 +379,7 @@ final class Daemon {
             m.agentSessionID = session.agentSessionID
             m.turns = session.turns
             self?.broadcast(m)
+            self?.followIdea(session)
         }
         s.onExit = { [weak self] session in
             self?.log("session \(session.id) exited code=\(session.exitCode.map(String.init) ?? "signal")")
@@ -372,6 +388,7 @@ final class Daemon {
                 self?.crons.failed(session.id, error: "the run ended with status \(code)")
                 self?.ideas.update(session.id) { $0.error = "the agent ended with status \(code)" }
             }
+            self?.refreshChanges(session.id)
             self?.stopSandbox(of: session)
         }
     }
@@ -422,14 +439,33 @@ final class Daemon {
     /// Ideas a model or git is busy with: the host stays up until they come back.
     private var ideasInWork = 0
 
-    /// Asks the model for the idea's brief. nil, or why it did not start.
-    private func polishIdea(_ id: UUID) -> String? {
+    /// Asks the model for the idea's brief. nil, or why it did not start. With `message`, what its author
+    /// said after the first brief or the model's questions: the model goes on from there.
+    private func polishIdea(_ id: UUID, message: String? = nil) -> String? {
         guard let idea = ideas.idea(id) else { return "no such idea" }
         guard idea.state == .new || idea.state == .ready else { return "the idea is \(idea.state.rawValue)" }
-        ideas.update(id) { $0.state = .polishing; $0.error = nil }
+        let prompt = message.map { idea.refinePrompt($0) } ?? idea.polishPrompt
+        let resume = message == nil ? nil : idea.polishSession
+        ideas.update(id) { kept in
+            kept.state = .polishing
+            kept.error = nil
+            if let message {
+                kept.note(.me, message)
+                // Answered, and kept in the thread.
+                kept.questions = nil
+            }
+        }
         ideasInWork += 1
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = IdeaStore.runPolish(idea)
+            var session = resume
+            var result = IdeaStore.runPolish(idea, prompt: prompt, resume: resume)
+            // No conversation to go on with (the first time, or it is gone): a new one, with a name to
+            // find it by. The prompt stands on its own.
+            if resume == nil || { if case .failure = result { return true } else { return false } }() {
+                let fresh = UUID().uuidString.lowercased()
+                result = IdeaStore.runPolish(idea, prompt: prompt, session: fresh)
+                session = fresh
+            }
             self?.queue.async {
                 guard let self else { return }
                 self.ideasInWork -= 1
@@ -440,9 +476,10 @@ final class Daemon {
                     switch result {
                     case .failure(let failure): kept.error = failure.message
                     case .success(let output):
+                        kept.polishSession = session
                         let (brief, questions) = Idea.parsePolish(output)
                         if let brief { kept.brief = brief; kept.questions = nil; kept.state = .ready }
-                        else if let questions { kept.questions = questions }
+                        else if let questions { kept.questions = questions; kept.note(.model, questions) }
                         else { kept.error = "the model answered nothing" }
                     }
                 }
@@ -474,21 +511,156 @@ final class Daemon {
                 }
                 if let old = self.sessions[id], old.running { return failed("its session is still running") }
                 kept.branch = branch
-                let s = HostedSession(id: id, command: IdeaStore.agentCommand, cwd: cwd, queue: self.queue,
-                                      title: kept.title, prompt: kept.launchPrompt, projectPath: repo, branch: branch)
-                s.closeWhenDone = true
-                self.wire(s)
-                guard s.start(cols: max(2, min(cols, 1000)), rows: max(1, min(rows, 1000)),
-                              hookPort: self.hooks.port, hookToken: self.hooks.token) else { return failed("spawn failed") }
-                self.sessions[id] = s
+                guard self.startAgent(of: kept, command: IdeaStore.agentCommand, prompt: kept.launchPrompt, cwd: cwd,
+                                      project: repo, cols: cols, rows: rows) else { return failed("spawn failed") }
                 self.log("idea \(id) \"\(kept.title)\" launched in \(cwd)")
-                var event = Message(type: "sessions")
-                event.sessions = [s.info]
-                self.broadcast(event)
-                self.ideas.update(id) { $0.state = .launched; $0.branch = branch }
+                // A new conversation: the one of an earlier launch is not this one's.
+                self.ideas.update(id) { $0.state = .launched; $0.branch = branch; $0.worktree = cwd; $0.agentSession = nil }
             }
         }
         return nil
+    }
+
+    /// The idea's session: its id, so every run of its agent is the same session.
+    private func startAgent(of idea: Idea, command: String, prompt: String, cwd: String, project: String,
+                            cols: Int, rows: Int) -> Bool {
+        let s = HostedSession(id: idea.id, command: command, cwd: cwd, queue: queue, title: idea.title, prompt: prompt,
+                              projectPath: project, branch: idea.branch)
+        s.closeWhenDone = true
+        s.quietMeansWaiting = true
+        wire(s)
+        guard s.start(cols: max(2, min(cols, 1000)), rows: max(1, min(rows, 1000)),
+                      hookPort: hooks.port, hookToken: hooks.token) else { return false }
+        sessions[idea.id] = s
+        ideaTurns[idea.id] = 0
+        var event = Message(type: "sessions")
+        event.sessions = [s.info]
+        broadcast(event)
+        return true
+    }
+
+    /// What its author says next about an idea. Before it is launched it goes to the model, which writes
+    /// the brief again; afterwards to its agent, whose stopped conversation is gone on with. nil, or why not.
+    private func sayToIdea(_ id: UUID, _ said: String, cols: Int, rows: Int) -> String? {
+        guard let idea = ideas.idea(id) else { return "no such idea" }
+        let text = said.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { return "nothing to say" }
+        if text.count > Idea.maxLength { return "that is too long" }
+        switch idea.state {
+        case .new, .ready:
+            return polishIdea(id, message: text)
+        case .launched:
+            if let s = sessions[id], s.running {
+                // Enter would answer the dialog instead.
+                if s.permissionPending { return "its agent waits for a permission: answer that first" }
+                if s.status == "paused" { return "its session is paused" }
+                s.write(Array(text.utf8))
+                // Text and Enter arriving together are taken for a paste.
+                queue.asyncAfter(deadline: .now() + 0.1) { [weak s] in s?.write([13]) }
+            } else {
+                let cwd = idea.worktree ?? idea.folder
+                guard FileManager.default.fileExists(atPath: cwd) else { return "its worktree is gone: \(cwd)" }
+                // Its own conversation if the agent told its name; else a new one, told what this is about.
+                let resume = AgentResume.command(for: IdeaStore.agentCommand, agentSessionID: idea.agentSession)
+                guard startAgent(of: idea, command: resume ?? IdeaStore.agentCommand,
+                                 prompt: resume == nil ? idea.followPrompt(text) : text, cwd: cwd, project: idea.folder,
+                                 cols: cols, rows: rows) else { return "spawn failed" }
+                log("idea \(id) goes on: \(resume == nil ? "new conversation" : "resumed")")
+            }
+            ideas.update(id) { $0.note(.me, text); $0.error = nil }
+            return nil
+        default:
+            return "the idea is \(idea.state.rawValue)"
+        }
+    }
+
+    /// Turns each idea's agent has finished, as far as the thread has them.
+    private var ideaTurns: [UUID: Int] = [:]
+
+    /// A status of an idea's session: the name of its conversation, to go on with it once stopped, and the
+    /// report of each turn it ends, into the thread.
+    private func followIdea(_ session: HostedSession) {
+        guard let idea = ideas.idea(session.id), idea.state == .launched else { return }
+        if let sid = session.agentSessionID, sid != idea.agentSession { ideas.update(idea.id) { $0.agentSession = sid } }
+        guard session.turns > ideaTurns[idea.id] ?? 0 else { return }
+        ideaTurns[idea.id] = session.turns
+        // Only what the agent itself said: without hooks the "turn" is whatever was on its terminal.
+        if session.hookDriven, let report = session.result { ideas.update(idea.id) { $0.note(.agent, report) } }
+        refreshChanges(idea.id)
+    }
+
+    /// What the idea's branch holds, counted again: after a turn and when its session ends.
+    private func refreshChanges(_ id: UUID) {
+        guard let idea = ideas.idea(id), idea.state == .launched, idea.branch != nil else { return }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let changes = IdeaStore.changes(of: idea)
+            self?.queue.async {
+                guard let self, let kept = self.ideas.idea(id), kept.state == .launched, kept.changes != changes else { return }
+                self.ideas.update(id) { $0.changes = changes }
+            }
+        }
+    }
+
+    /// Ends a launched idea: its branch merged into the project's, or its work thrown away. Either way its
+    /// worktree goes, and its session with it. nil, or why it did not start; the outcome comes with `ideas`.
+    private func closeIdea(_ id: UUID, merge: Bool) -> String? {
+        guard let idea = ideas.idea(id) else { return "no such idea" }
+        guard idea.state == .launched else { return "the idea is \(idea.state.rawValue)" }
+        let wasRunning = sessions[id]?.running == true
+        if merge {
+            if idea.branch == nil { return "the idea has no branch: its agent worked in the project's folder" }
+            if wasRunning { return "its agent is still at it: wait for it or stop its session first" }
+        }
+        ideas.update(id) { $0.state = .merging; $0.error = nil }
+        // Thrown away: its agent has nothing left to do.
+        if !merge { drop(id) }
+        ideasInWork += 1
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            // The agent's processes get two seconds to go before their folder does.
+            if wasRunning { Thread.sleep(forTimeInterval: 2.5) }
+            var target: String?
+            var failure: String?
+            if merge {
+                switch IdeaStore.merge(idea) {
+                case .success(let branch): target = branch
+                case .failure(let error): failure = error.message
+                }
+            } else {
+                failure = IdeaStore.discard(idea)?.message
+            }
+            self?.queue.async {
+                guard let self else { return }
+                self.ideasInWork -= 1
+                guard self.ideas.idea(id)?.state == .merging else { return }
+                if let failure {
+                    self.ideas.update(id) { $0.state = .launched; $0.error = failure }
+                    return
+                }
+                self.drop(id)
+                self.forget(id)
+                self.ideaTurns[id] = nil
+                self.ideas.update(id) { kept in
+                    kept.branch = nil
+                    kept.worktree = nil
+                    kept.agentSession = nil
+                    if merge {
+                        kept.state = .done
+                        kept.merged = target
+                    } else {
+                        kept.state = kept.brief == nil ? .new : .ready
+                        kept.changes = nil
+                    }
+                }
+                self.log("idea \(id) \(merge ? "merged into \(target ?? "?")" : "discarded")")
+            }
+        }
+        return nil
+    }
+
+    /// The saved session of an idea whose worktree is gone: the app keeps the list, so it is asked the way
+    /// the web page asks, and the page sees it gone at once.
+    private func forget(_ id: UUID) {
+        _ = WebChanges.update { $0.deleted = ($0.deleted ?? []) + [id] }
     }
 
     /// Ending a sandbox session only cuts `sbx run`: the agent inside keeps running, and going back in

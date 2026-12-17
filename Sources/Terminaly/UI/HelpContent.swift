@@ -137,10 +137,11 @@ enum HelpContent {
             .text("A place to write down what you would like done in a project, and to hand it to an agent when you want. Open it with **Ideas…** in the project's **…** menu; a project with open ideas shows a **light bulb** next to its name, with how many."),
             .bullets([
                 "Write the idea in a line or two and **Add Idea** (⌘↩). Its text can be edited later: it is saved when you leave the field. The same list is in the web page, so an idea can be written from the phone.",
-                "**Polish** has a model read the project and turn the idea into a brief: goal, scope, steps and how to check it. You can edit the brief. If the idea needs a decision of yours, the model asks instead: answer in the idea's text and polish again.",
+                "**Polish** has a model read the project and turn the idea into a brief: goal, scope, steps and how to check it. You can edit the brief. If the idea needs a decision of yours, the model asks instead: each question has its own field, and **Answer** sends them for the model to write the brief.",
+                "**Go on from the idea**: the field under it takes what you say next. Before launching it goes to the model, which writes the brief again with that taken in (“smaller”, “leave the database alone”). After launching it goes to the idea's agent, which goes on with its conversation even if its session had stopped. What you said and what the agent reported stay under the idea.",
                 "**Launch** starts an agent on the brief (or on the idea as written) in its own branch and worktree. It commits there, does not push or merge, and its session stops when the turn is done.",
-                "The idea then says **In progress**, **Needs input** (a permission: answer it in the session) or **To review**. **Show Session** opens it: **View Changes…** shows what it did and **Resume** continues the conversation to ask for changes.",
-                "Mark it **Done** when you have merged or dropped it. Deleting an idea keeps its session and its branch.",
+                "The idea then says **In progress**, **Needs input** (a permission, or a question the agent asks at its terminal before it is up, like whether to trust the folder: answer it in the session) or **To review**, with the commits and files its branch holds. **Show Session** opens it. **Show Changes…** shows what it did.",
+                "**Merge…** merges its branch into the one the project's folder is on and removes its worktree, its branch and its session. Nothing is pushed, and if it does not merge cleanly nothing changes; the agent's work must be committed and the project must have no uncommitted changes. **Discard…** deletes that work and keeps the idea. **Done** is for an idea settled some other way. Deleting an idea keeps its session and its branch.",
             ]),
         ]),
 
@@ -210,7 +211,7 @@ enum HelpContent {
                 ["tly sandbox ls", "The sandboxes of the projects. Also `tly sandbox stop NAME` and `rm NAME`."],
                 ["tly cron add --title T --purpose WHY --schedule \"0 9 * * 1-5\" --prompt TEXT", "Schedule a task in the project: an agent (`--command`, `claude` by default) with that prompt. `--at \"2026-12-07 09:00\"` or `--in 30m` run it once."],
                 ["tly cron ls", "The project's scheduled tasks (`--all`: every project). Also `tly cron enable ID`, `disable`, `run` and `rm`."],
-                ["tly idea add TEXT", "Write an idea down in this folder's project. `tly idea ls` lists them; `tly idea polish ID`, `launch`, `done` and `rm` do what the buttons do."],
+                ["tly idea add TEXT", "Write an idea down in this folder's project. `tly idea ls` lists them; `tly idea polish ID`, `launch`, `say ID TEXT`, `merge`, `discard`, `done` and `rm` do what the buttons do, and `show ID` prints its brief and what was said."],
             ]),
             .heading("Talk to a session"),
             .keys([
@@ -412,10 +413,11 @@ enum HelpContent {
             .text("Un sitio donde apuntar lo que te gustaría hacer en un proyecto, y dárselo a un agente cuando quieras. Se abre con **Ideas…** en el menú **…** del proyecto; un proyecto con ideas abiertas muestra una **bombilla** junto a su nombre, con cuántas."),
             .bullets([
                 "Escribe la idea en una línea o dos y **Añadir idea** (⌘↩). Su texto se puede editar después: se guarda al salir del campo. La misma lista está en la página web, así que una idea se puede apuntar desde el móvil.",
-                "**Pulir** hace que un modelo lea el proyecto y convierta la idea en un encargo: objetivo, alcance, pasos y cómo comprobarlo. Puedes editar el encargo. Si la idea necesita una decisión tuya, el modelo pregunta: responde en el texto de la idea y vuelve a pulir.",
+                "**Pulir** hace que un modelo lea el proyecto y convierta la idea en un encargo: objetivo, alcance, pasos y cómo comprobarlo. Puedes editar el encargo. Si la idea necesita una decisión tuya, el modelo pregunta: cada pregunta tiene su campo, y **Responder** las envía para que el modelo escriba el encargo.",
+                "**Sigue desde la idea**: el campo de debajo recibe lo que digas después. Antes de lanzarla va al modelo, que vuelve a escribir el encargo teniéndolo en cuenta («más pequeño», «sin tocar la base de datos»). Después de lanzarla va al agente de la idea, que sigue con su conversación aunque su sesión se hubiera detenido. Lo que dijiste y lo que informó el agente quedan debajo de la idea.",
                 "**Lanzar** arranca un agente con el encargo (o con la idea tal cual) en su propia rama y worktree. Hace commit ahí, no hace push ni merge, y su sesión se detiene al acabar el turno.",
-                "La idea dice entonces **En marcha**, **Pide respuesta** (un permiso: respóndelo en la sesión) o **Por revisar**. **Ver sesión** la abre: **Ver cambios…** enseña lo que hizo y **Reanudar** continúa la conversación para pedir cambios.",
-                "Márcala **Hecha** cuando la hayas fusionado o descartado. Eliminar una idea conserva su sesión y su rama.",
+                "La idea dice entonces **En marcha**, **Pide respuesta** (un permiso, o una pregunta que el agente hace en su terminal antes de arrancar, como si confías en la carpeta: respóndela en la sesión) o **Por revisar**, con los commits y archivos que tiene su rama. **Ver sesión** la abre. **Ver cambios…** enseña lo que hizo.",
+                "**Fusionar…** fusiona su rama en la que tiene la carpeta del proyecto y quita su worktree, su rama y su sesión. No se hace push, y si no se fusiona limpiamente no cambia nada; el trabajo del agente debe estar en un commit y el proyecto no debe tener cambios sin commit. **Descartar…** elimina ese trabajo y conserva la idea. **Hecha** es para una idea resuelta de otra forma. Eliminar una idea conserva su sesión y su rama.",
             ]),
         ]),
 
@@ -485,7 +487,7 @@ enum HelpContent {
                 ["tly sandbox ls", "Los sandboxes de los proyectos. También `tly sandbox stop NOMBRE` y `rm NOMBRE`."],
                 ["tly cron add --title T --purpose MOTIVO --schedule \"0 9 * * 1-5\" --prompt TEXTO", "Programa una tarea en el proyecto: un agente (`--command`, por defecto `claude`) con ese prompt. `--at \"2026-12-07 09:00\"` o `--in 30m` la ejecutan una sola vez."],
                 ["tly cron ls", "Las tareas programadas del proyecto (`--all`: de todos). También `tly cron enable ID`, `disable`, `run` y `rm`."],
-                ["tly idea add TEXTO", "Apunta una idea en el proyecto de esta carpeta. `tly idea ls` las lista; `tly idea polish ID`, `launch`, `done` y `rm` hacen lo que los botones."],
+                ["tly idea add TEXTO", "Apunta una idea en el proyecto de esta carpeta. `tly idea ls` las lista; `tly idea polish ID`, `launch`, `say ID TEXTO`, `merge`, `discard`, `done` y `rm` hacen lo que los botones, y `show ID` imprime su encargo y lo que se dijo."],
             ]),
             .heading("Hablar con una sesión"),
             .keys([
