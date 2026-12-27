@@ -176,7 +176,7 @@ final class WebServer {
             "X-Content-Type-Options: nosniff",
             "X-Frame-Options: DENY",
             "Referrer-Policy: no-referrer",
-            "Content-Security-Policy: default-src 'self'; connect-src 'self' ws://\(host); style-src 'self' 'unsafe-inline'; img-src 'self' data:",
+            "Content-Security-Policy: default-src 'self'; connect-src 'self' ws://\(host) wss://\(host); style-src 'self' 'unsafe-inline'; img-src 'self' data:",
         ]
         respond(conn, status: "200 OK", headers: headers, body: body)
     }
@@ -208,7 +208,10 @@ final class WebServer {
     /// The daemon only knows the sessions that are running.
     func catalog() -> [String: Any] {
         let state = AppStateFile.load()
+        let voice = VoiceConfig.load()
         return [
+            // Dictation: whether there is a key, never the key.
+            "voice": ["hasKey": !voice.key.isEmpty, "model": voice.model, "language": voice.language],
             // Docker sandboxes, only where sbx is installed.
             "sbx": Sandbox.available,
             // The page may add projects and delete saved sessions (the app applies it: WebChanges).
@@ -311,6 +314,7 @@ final class WebBridge {
                     return
                 }
                 authenticated = true
+                ws.maxMessage = WebSocketDecoder.maxAuthenticated
                 guard connectDaemon() else { return close(code: 1011, reason: "session host unavailable") }
                 sendJSON(["type": "ready", "catalog": server.catalog()])
             } else if let server {
@@ -376,6 +380,10 @@ final class WebBridge {
             deleteSession(obj, server: server)
         case "restartHost":
             requestRestart(cols: cols, rows: rows)
+        case "voice", "voiceSet":
+            voice(obj, set: type == "voiceSet")
+        case "transcribe":
+            transcribe(obj)
         case "listDirs":
             let typed = obj["path"] as? String ?? ""
             sendJSON(["type": "dirs", "path": typed, "dirs": Self.folders(matching: typed)])
@@ -504,6 +512,72 @@ final class WebBridge {
             let message = reply
             guard let self else { return }
             self.queue.async { self.sendJSON(message) }
+        }
+    }
+
+    // MARK: Dictation
+
+    /// The dictation settings and the models to pick from. The key itself never goes to the page.
+    private func voice(_ obj: [String: Any], set: Bool) {
+        var config = VoiceConfig.load()
+        var problem: String?
+        if set {
+            if let key = obj["key"] as? String { config.key = key.trimmingCharacters(in: .whitespacesAndNewlines) }
+            if let model = obj["model"] as? String, !model.isEmpty, model.count <= 200 { config.model = model }
+            if let language = obj["language"] as? String, language.count <= 8 { config.language = language }
+            do { try config.save() } catch { problem = error.localizedDescription }
+        }
+        var reply: [String: Any] = ["type": "voice", "hasKey": !config.key.isEmpty, "model": config.model, "language": config.language]
+        if set { reply["saved"] = problem == nil }
+        if let problem { reply["error"] = problem }
+        // Saving does not need the list again.
+        guard !set else { return sendJSON(reply) }
+        let base = reply
+        Task { [weak self] in
+            var message = base
+            do {
+                message["models"] = try await OpenRouter.models().map { ["id": $0.id, "name": $0.name] }
+            } catch {
+                message["error"] = error.localizedDescription
+            }
+            let done = message
+            guard let self else { return }
+            self.queue.async { self.sendJSON(done) }
+        }
+    }
+
+    /// What the page recorded, to text. The page types it: here it only passes through, and neither the
+    /// audio nor the words are written anywhere.
+    private func transcribe(_ obj: [String: Any]) {
+        let request = obj["request"] as? Int ?? 0
+        let config = VoiceConfig.load()
+        guard !config.key.isEmpty else {
+            return sendJSON(["type": "transcript", "request": request, "noKey": true, "error": "no OpenRouter key"])
+        }
+        guard let wav = obj["wav"] as? String, !wav.isEmpty else {
+            return sendJSON(["type": "transcript", "request": request, "error": "no audio"])
+        }
+        Task { [weak self] in
+            let started = Date()
+            var message: [String: Any] = ["type": "transcript", "request": request, "model": config.model]
+            var note = "transcribed with \(config.model)"
+            do {
+                let result = try await OpenRouter.transcribe(wav: wav, config: config)
+                message["text"] = result.text
+                message["took"] = Date().timeIntervalSince(started)
+                if let seconds = result.seconds { message["seconds"] = seconds }
+                if let cost = result.cost { message["cost"] = cost }
+            } catch {
+                message["error"] = error.localizedDescription
+                if (error as? OpenRouter.Failure)?.status == 401 { message["noKey"] = true }
+                note = "transcription with \(config.model) failed: \(error.localizedDescription)"
+            }
+            let done = message, line = note
+            guard let self else { return }
+            self.queue.async {
+                self.server?.log(line)
+                self.sendJSON(done)
+            }
         }
     }
 
@@ -797,7 +871,9 @@ struct WebSocketDecoder {
     private var buffer: [UInt8] = []
     private var fragments: [UInt8] = []
     private var fragmentOpcode: WebSocketOpcode?
-    static let maxMessage = 4 * 1024 * 1024
+    /// Raised once the page has logged in, for a dictation of three minutes (WAV in base64).
+    var maxMessage = 4 * 1024 * 1024
+    static let maxAuthenticated = 10 * 1024 * 1024
 
     enum DecodeError: Error { case unmasked, oversized, badOpcode, badContinuation }
 
@@ -820,11 +896,11 @@ struct WebSocketDecoder {
                 guard buffer.count - start >= 10 else { break }
                 var l: UInt64 = 0
                 for i in 2..<10 { l = l << 8 | UInt64(buffer[start + i]) }
-                guard l <= UInt64(Self.maxMessage) else { throw DecodeError.oversized }
+                guard l <= UInt64(maxMessage) else { throw DecodeError.oversized }
                 length = Int(l)
                 header = 10
             }
-            guard length <= Self.maxMessage else { throw DecodeError.oversized }
+            guard length <= maxMessage else { throw DecodeError.oversized }
             guard buffer.count - start >= header + 4 + length else { break }
             let mask = Array(buffer[(start + header)..<(start + header + 4)])
             let bodyStart = start + header + 4
@@ -845,7 +921,7 @@ struct WebSocketDecoder {
                     fragments = []
                 }
                 fragments.append(contentsOf: payload)
-                guard fragments.count <= Self.maxMessage else { throw DecodeError.oversized }
+                guard fragments.count <= maxMessage else { throw DecodeError.oversized }
                 if fin {
                     out.append(WebSocketMessage(opcode: fragmentOpcode == .text ? .text : .binary, payload: fragments))
                     fragments = []

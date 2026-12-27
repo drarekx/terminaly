@@ -83,6 +83,19 @@
       cronWeekdays: "Weekdays at {time}", cronWeekends: "Weekends at {time}", cronWeekly: "Every {day} at {time}",
       cronMonthly: "Day {n} of every month at {time}",
       cronNext: "next {when}", cronLast: "last run {when}", cronRuns: "runs: {n}", cronOff: "off", cronLastError: "Last run: {error}",
+      save: "Save", voiceDictate: "Dictate", voiceMenu: "Voice Dictation…", voiceTitle: "Voice dictation", voiceDone: "Done",
+      voiceHelp: "What you say is sent to OpenRouter, turned into text and typed into the open session. Enter is not pressed for you.",
+      voiceKey: "OpenRouter key", voiceKeySaved: "Saved. Type another to replace it", voiceForget: "Remove the saved key",
+      confirmVoiceForget: "Remove the OpenRouter key saved on the Mac?",
+      voicePlain: "The key is kept on the Mac. This page is not encrypted (HTTP), so save it from the Mac itself or on a network you trust.",
+      voiceModel: "Model", voiceLanguage: "Language", voiceAuto: "Detect it",
+      voiceInsecure: "Browsers only allow the microphone on HTTPS pages or on the same computer. Open {url} on the Mac, or put this page behind HTTPS. On a phone, meanwhile: Paste, then the microphone of the keyboard.",
+      voiceNoRecorder: "This browser cannot record audio.",
+      voiceTest: "Test Voice", voiceTestStop: "Stop and Transcribe", voiceTestTook: "{took} s to transcribe",
+      voiceCost: "cost ${cost}", voiceListening: "Listening…", voiceWorking: "Transcribing…",
+      voiceDenied: "The browser has no permission to use the microphone.", voiceNoMic: "No microphone found.",
+      voiceNothing: "Nothing was heard.", voiceFailed: "Could not transcribe", voiceNeedsKey: "Add your OpenRouter key first.",
+      voiceLost: "The connection was lost while transcribing.",
       confirmSandboxRemove: "Delete the sandbox “{name}”? Everything inside it that is not in the project folder is lost.",
     },
     es: {
@@ -155,6 +168,19 @@
       cronWeekdays: "De lunes a viernes a las {time}", cronWeekends: "Sábados y domingos a las {time}", cronWeekly: "Cada {day} a las {time}",
       cronMonthly: "El día {n} de cada mes a las {time}",
       cronNext: "próxima {when}", cronLast: "última {when}", cronRuns: "ejecuciones: {n}", cronOff: "desactivada", cronLastError: "Última ejecución: {error}",
+      save: "Guardar", voiceDictate: "Dictar", voiceMenu: "Dictado por voz…", voiceTitle: "Dictado por voz", voiceDone: "Listo",
+      voiceHelp: "Lo que dices se envía a OpenRouter, se convierte en texto y se escribe en la sesión abierta. No se pulsa Enter por ti.",
+      voiceKey: "Clave de OpenRouter", voiceKeySaved: "Guardada. Escribe otra para cambiarla", voiceForget: "Quitar la clave guardada",
+      confirmVoiceForget: "¿Quitar la clave de OpenRouter guardada en el Mac?",
+      voicePlain: "La clave se guarda en el Mac. Esta página no va cifrada (HTTP): guárdala desde el propio Mac o en una red de confianza.",
+      voiceModel: "Modelo", voiceLanguage: "Idioma", voiceAuto: "Detectarlo",
+      voiceInsecure: "Los navegadores solo permiten el micrófono en páginas HTTPS o en el mismo ordenador. Abre {url} en el Mac, o pon esta página detrás de HTTPS. En el móvil, mientras tanto: Pegar, y el micrófono del teclado.",
+      voiceNoRecorder: "Este navegador no puede grabar audio.",
+      voiceTest: "Probar voz", voiceTestStop: "Parar y transcribir", voiceTestTook: "{took} s en transcribir",
+      voiceCost: "coste {cost} $", voiceListening: "Escuchando…", voiceWorking: "Transcribiendo…",
+      voiceDenied: "El navegador no tiene permiso para usar el micrófono.", voiceNoMic: "No se ha encontrado ningún micrófono.",
+      voiceNothing: "No se ha oído nada.", voiceFailed: "No se ha podido transcribir", voiceNeedsKey: "Añade primero tu clave de OpenRouter.",
+      voiceLost: "Se ha perdido la conexión mientras se transcribía.",
       confirmSandboxRemove: "¿Eliminar el sandbox «{name}»? Se pierde todo lo que haya dentro y no esté en la carpeta del proyecto.",
     },
   };
@@ -389,6 +415,7 @@
       ws = null;
       attached = null;
       pending.clear();
+      voiceDisconnected();
       if (ev.code === 4001) {
         store.set("token", null);
         token = null;
@@ -475,6 +502,12 @@
         break;
       case "sandboxes":
         onSandboxes(msg);
+        break;
+      case "voice":
+        onVoice(msg);
+        break;
+      case "transcript":
+        onTranscript(msg);
         break;
     }
   }
@@ -578,6 +611,7 @@
   // MARK: Sessions
 
   function select(id, fromStart) {
+    if (id !== dictatingTo && recording) cancelDictation();
     current = id;
     store.set("session", id);
     closeMenu();
@@ -919,6 +953,7 @@
     $("restart").textContent = v && v.resumable ? t("startFresh") : t("start");
     $("restart").className = v && v.resumable ? "secondary" : "primary";
     $("empty-text").textContent = v && !v.running ? t("stoppedEmpty") : t("empty");
+    $("voice").hidden = !(v && v.running);
     const pause = $("pause");
     pause.hidden = !(v && v.running);
     pause.textContent = v && v.status === "paused" ? t("resume") : t("pause");
@@ -1091,6 +1126,7 @@
     if ((saved(id)?.command || "").split(/\s+/)[0] === "claude") {
       items.push("-", { label: t("mcp"), keep: true, run: () => openMCPMenu(id, at) });
     }
+    if (isRunning(id)) items.push("-", { label: t("voiceMenu"), run: () => openVoice() });
     if (items.length) showMenu(`s:${id}`, view(id).title, items, at);
   }
 
@@ -1715,6 +1751,283 @@
     openPalette();
   }, true);
 
+  // MARK: Voice dictation: the page records, the bridge asks OpenRouter, and the text is typed here
+
+  const voiceRate = 16000;       // what speech models work with
+  const voiceMaxSeconds = 180;   // as much as one message to the bridge may carry
+  const voiceLanguages = ["es", "ca", "en", "fr", "de", "it", "pt", "gl", "eu"];
+  let recording = null;          // { stop(), cancel() }
+  let voiceRequest = 0;
+  let voiceWaiting = null;       // { request, done(message) }
+
+  const canRecord = () => !!(window.isSecureContext && navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+  const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+  /// Records until `stop()`, `cancel()` or the limit. `finished` gets the recording, or null and the reason.
+  function record(tick, finished) {
+    let recorder = null, stream = null, timer = null, over = false;
+    const chunks = [];
+    const release = () => {
+      clearInterval(timer);
+      for (const track of stream?.getTracks() || []) track.stop();
+      if (recording === handle) recording = null;
+    };
+    const handle = {
+      stop() {
+        if (recorder?.state === "recording") recorder.stop();  // else the browser is still asking for the microphone
+      },
+      cancel() { over = true; release(); },
+    };
+    recording = handle;
+    navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => {
+      stream = s;
+      if (over) return release();
+      const started = performance.now();
+      recorder = new MediaRecorder(stream, { audioBitsPerSecond: 64000 });
+      recorder.ondataavailable = (ev) => chunks.push(ev.data);
+      // Also when the system takes the microphone away: what was said until then still counts.
+      recorder.onstop = () => {
+        if (over) return;
+        over = true;
+        release();
+        finished(new Blob(chunks, { type: recorder.mimeType }));
+      };
+      recorder.start();
+      tick(0);
+      timer = setInterval(() => {
+        const seconds = (performance.now() - started) / 1000;
+        tick(seconds);
+        if (seconds >= voiceMaxSeconds) handle.stop();
+      }, 250);
+    }).catch((e) => {
+      if (over) return;
+      over = true;
+      release();
+      finished(null, e.name === "NotAllowedError" ? t("voiceDenied") : e.name === "NotFoundError" ? t("voiceNoMic") : e.message);
+    });
+    return handle;
+  }
+
+  /// Browsers record WebM or MP4 and not every model takes both; all of them take WAV.
+  /// Null if there is only silence: some models make words up from it.
+  async function toWAV(blob) {
+    const audio = await new OfflineAudioContext(1, 1, voiceRate).decodeAudioData(await blob.arrayBuffer());
+    const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
+    const count = Math.min(audio.length, (voiceMaxSeconds + 2) * voiceRate);
+    const out = new DataView(new ArrayBuffer(44 + count * 2));
+    const ascii = (at, s) => { for (let i = 0; i < s.length; i++) out.setUint8(at + i, s.charCodeAt(i)); };
+    ascii(0, "RIFF"); out.setUint32(4, 36 + count * 2, true); ascii(8, "WAVEfmt ");
+    out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+    out.setUint32(24, voiceRate, true); out.setUint32(28, voiceRate * 2, true);
+    out.setUint16(32, 2, true); out.setUint16(34, 16, true);
+    ascii(36, "data"); out.setUint32(40, count * 2, true);
+    let peak = 0;
+    for (let i = 0; i < count; i++) {
+      let v = 0;
+      for (const c of channels) v += c[i] / channels.length;
+      peak = Math.max(peak, Math.abs(v));
+      out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 0x7fff, true);
+    }
+    return peak < 0.01 ? null : new Uint8Array(out.buffer);
+  }
+
+  function base64(bytes) {
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  /// `done` gets the bridge's `transcript` message, or one with only `error`. A newer request, or
+  /// `voiceWaiting = null`, drops an answer still on its way.
+  async function transcribe(blob, done) {
+    const request = ++voiceRequest;
+    voiceWaiting = { request, done };
+    const finish = (msg) => {
+      if (voiceWaiting?.request !== request) return;
+      voiceWaiting = null;
+      done(msg);
+    };
+    let wav;
+    try { wav = await toWAV(blob); } catch (e) { return finish({ error: `${t("voiceFailed")}: ${e.message}` }); }
+    if (!wav) return finish({ error: t("voiceNothing") });
+    if (!isOpen()) return finish({ error: t("voiceLost") });
+    if (voiceWaiting?.request === request) command({ type: "transcribe", request, wav: base64(wav) });
+  }
+
+  function onTranscript(msg) {
+    if (voiceWaiting?.request !== msg.request) return;
+    const { done } = voiceWaiting;
+    voiceWaiting = null;
+    if (msg.error) msg.error = `${t("voiceFailed")}: ${msg.error}`;
+    else if (!msg.text) msg.error = t("voiceNothing");
+    done(msg);
+  }
+
+  function voiceDisconnected() {
+    const waiting = voiceWaiting;
+    voiceWaiting = null;
+    waiting?.done({ error: t("voiceLost") });
+  }
+
+  // Dictating into the open session.
+
+  let dictatingTo = null;
+
+  function showVoiceBar(state) {
+    $("voice-bar").hidden = !state;
+    if (!state) { dictatingTo = null; return; }
+    $("voice-state").textContent = t(state === "listening" ? "voiceListening" : "voiceWorking");
+    $("voice-dot").dataset.state = state;
+    $("voice-time").textContent = "";
+    $("voice-done").hidden = state !== "listening";
+  }
+
+  function cancelDictation() {
+    if (!dictatingTo) return;
+    recording?.cancel();
+    voiceWaiting = null;
+    showVoiceBar(null);
+  }
+
+  /// On first use, a page without a microphone or no key yet: the settings say what is missing.
+  function dictate() {
+    if (dictatingTo) return recording ? recording.stop() : undefined;
+    if (!current || !isRunning(current)) return;
+    if (!canRecord()) return openVoice();
+    if (!catalog.voice?.hasKey) return openVoice(t("voiceNeedsKey"));
+    const target = dictatingTo = current;
+    showVoiceBar("listening");
+    $("voice-done").focus();
+    record((s) => { $("voice-time").textContent = clock(s); }, (blob, problem) => {
+      if (!blob) { showVoiceBar(null); return showError(problem); }
+      showVoiceBar("working");
+      transcribe(blob, (msg) => {
+        showVoiceBar(null);
+        if (msg.noKey) return openVoice(msg.error);
+        if (msg.error) return showError(msg.error);
+        typeDictated(msg.text, target);
+      });
+    });
+  }
+
+  /// Never into a permission dialog (a "1" would answer it), a paused session (its input is dropped) or
+  /// another session than the one it was said to: there the text waits in the paste dialog.
+  function typeDictated(text, target) {
+    const s = live.get(target);
+    if (attached === target && s?.running && !s.permission && s.status !== "paused") {
+      term.paste(text + " ");  // so that the next one can follow
+      focusTerminal();
+    } else {
+      openPaste(text);
+    }
+  }
+
+  $("voice").onclick = dictate;
+  $("voice-done").onclick = () => recording?.stop();
+  $("voice-cancel").onclick = () => { cancelDictation(); focusTerminal(); };
+  $("voice-bar").onkeydown = (ev) => { if (ev.key === "Escape") { cancelDictation(); focusTerminal(); } };
+
+  // Settings and test.
+
+  function openVoice(problem) {
+    cancelDictation();
+    $("voice-key").value = "";
+    $("voice-result").hidden = true;
+    voiceProblem(problem);
+    const mic = canRecord();
+    $("voice-insecure").hidden = mic;
+    $("voice-insecure").textContent = window.isSecureContext ? t("voiceNoRecorder")
+      : t("voiceInsecure", { url: `http://localhost:${location.port || 80}` });
+    $("voice-test-row").hidden = !mic;
+    $("voice-plain").hidden = window.isSecureContext;
+    showVoiceTest(null);
+    const option = (value, label) => Object.assign(el("option", null, label), { value });
+    const names = new Intl.DisplayNames([lang], { type: "language" });
+    $("voice-language").replaceChildren(option("", t("voiceAuto")), ...voiceLanguages.map((l) => option(l, names.of(l))));
+    $("voice-language").value = catalog.voice?.language || "";
+    fillModels([], catalog.voice?.model);
+    showSavedKey();
+    $("voice-dialog").showModal();
+    command({ type: "voice" });
+  }
+
+  function voiceProblem(text) {
+    $("voice-error").textContent = text || "";
+    $("voice-error").hidden = !text;
+  }
+
+  function showSavedKey() {
+    const saved = !!catalog.voice?.hasKey;
+    $("voice-key").placeholder = saved ? t("voiceKeySaved") : "sk-or-…";
+    $("voice-forget").hidden = !saved;
+  }
+
+  function fillModels(models, chosen) {
+    const list = chosen && !models.some((m) => m.id === chosen) ? [{ id: chosen, name: chosen }, ...models] : models;
+    $("voice-model").replaceChildren(...list.map((m) => Object.assign(el("option", null, m.name), { value: m.id })));
+    if (chosen) $("voice-model").value = chosen;
+  }
+
+  function saveVoice() {
+    const key = $("voice-key").value.trim();
+    // Without a key typed the saved one stays.
+    command({ type: "voiceSet", model: $("voice-model").value, language: $("voice-language").value, ...(key ? { key } : {}) });
+    $("voice-key").value = "";
+    return !!key || !!catalog.voice?.hasKey;
+  }
+
+  function onVoice(msg) {
+    catalog.voice = { hasKey: msg.hasKey, model: msg.model, language: msg.language };
+    if (!$("voice-dialog").open) { if (msg.error) showError(msg.error); return; }
+    showSavedKey();
+    // The list arrives after the dialog opened: a choice already made stays.
+    if (msg.models) fillModels(msg.models, $("voice-model").value);
+    if (msg.error) voiceProblem(msg.error);
+  }
+
+  function showVoiceTest(state) {
+    $("voice-test").textContent = t(state === "listening" ? "voiceTestStop" : "voiceTest");
+    $("voice-test").disabled = state === "working";
+    $("voice-test-state").textContent = state ? t(state === "listening" ? "voiceListening" : "voiceWorking") : "";
+  }
+
+  /// Tests what the dialog shows, so it is saved first. The text stays in the dialog.
+  $("voice-test").onclick = () => {
+    if (recording) return recording.stop();
+    voiceProblem();
+    $("voice-result").hidden = true;
+    if (!saveVoice()) return voiceProblem(t("voiceNeedsKey"));
+    showVoiceTest("listening");
+    record((s) => { $("voice-test-state").textContent = `${t("voiceListening")} ${clock(s)}`; }, (blob, problem) => {
+      if (!blob) { showVoiceTest(null); return voiceProblem(problem); }
+      showVoiceTest("working");
+      transcribe(blob, (msg) => {
+        showVoiceTest(null);
+        if (msg.error) return voiceProblem(msg.error);
+        $("voice-result").textContent = msg.text;
+        $("voice-result").hidden = false;
+        const facts = [t("voiceTestTook", { took: nf(1).format(msg.took) })];
+        if (msg.cost != null) facts.push(t("voiceCost", { cost: new Intl.NumberFormat(lang, { maximumSignificantDigits: 2 }).format(msg.cost) }));
+        $("voice-test-state").textContent = facts.join(" · ");
+      });
+    });
+  };
+  $("voice-forget").onclick = () => {
+    if (confirm(t("confirmVoiceForget"))) command({ type: "voiceSet", key: "" });
+  };
+  $("voice-close").onclick = () => $("voice-dialog").close();
+  // Ends a test. The event comes a moment after closing: a dictation may have started by then.
+  $("voice-dialog").onclose = () => {
+    if (dictatingTo) return;
+    recording?.cancel();
+    voiceWaiting = null;
+  };
+  $("voice-form").onsubmit = (ev) => {
+    ev.preventDefault();
+    saveVoice();
+    $("voice-dialog").close();
+  };
+
   // MARK: Resources
 
   let usage = new Map();   // id → { memory, cpu, processes }
@@ -1885,6 +2198,7 @@
   };
   $("help-open").onclick = () => window.TerminalyHelp.open(!!catalog.server);
   $("logout").onclick = () => {
+    cancelDictation();
     store.set("token", null);
     token = null;
     if (ws) { ws.onclose = null; ws.close(); ws = null; }
@@ -1909,11 +2223,12 @@
   }
   // A phone cannot paste into the terminal: xterm's input is a hidden textarea, so the long
   // press never offers Paste, and without HTTPS there is no clipboard API to read from.
-  $("paste-open").onclick = () => {
-    $("paste-text").value = "";
+  function openPaste(text) {
+    $("paste-text").value = text;
     $("paste-dialog").showModal();
     $("paste-text").focus();
-  };
+  }
+  $("paste-open").onclick = () => openPaste("");
   $("paste-cancel").onclick = () => $("paste-dialog").close();
   $("paste-form").onsubmit = (ev) => {
     ev.preventDefault();

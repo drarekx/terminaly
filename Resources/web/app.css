@@ -457,3 +457,23 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .idea-questions { margin: 0; padding: 8px 10px; white-space: pre-wrap; font: 12px var(--sans); color: var(--text);
   background: var(--ground); border: 1px solid var(--hairline); border-radius: 7px; }
 @media (pointer: coarse) { .idea-row textarea, .idea-row input[type="text"] { font-size: 16px; } }  /* under 16px iOS zooms the page on focus */
+
+/* Voice dictation */
+.field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.field select {
+  height: 36px; padding: 0 8px; min-width: 0;
+  background: var(--ground); color: var(--text);
+  border: 1px solid var(--hairline); border-radius: 7px; font: 13px var(--sans);
+}
+.voice-forget { align-self: flex-start; font-size: 12px; margin-top: -8px; }
+.voice-insecure { padding: 10px 12px; background: var(--hover); border-radius: 8px; }
+.voice-test { display: flex; align-items: center; gap: 10px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.voice-test button { flex: none; }
+.voice-result {
+  max-height: 30vh; overflow-y: auto; padding: 10px 12px; color: var(--text) !important; overflow-wrap: anywhere;
+  background: var(--ground); border: 1px solid var(--hairline); border-radius: 7px;
+}
+.voice-time { font-variant-numeric: tabular-nums; color: var(--text-3); font-weight: 500; }
+.voice-dot[data-state="listening"] { background: var(--danger); animation: pulse 1.6s ease-in-out infinite; }
+.voice-dot[data-state="working"] { background: var(--working); animation: pulse 1.6s ease-in-out infinite; }
+@media (pointer: coarse) { .field input, .field select { font-size: 16px; } }  /* under 16px iOS zooms the page on focus */
