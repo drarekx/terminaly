@@ -18,6 +18,15 @@
       tokenPlaceholder: "Access token or password", connect: "Connect", logout: "Sign out", help: "Help", sessions: "Sessions",
       empty: "Pick a session.", noSessions: "No projects yet. Add one with the + button above.",
       permission: "Needs your permission", allow: "Allow", deny: "Deny", pause: "Pause", resume: "Resume",
+      machine: "Machine", addMachine: "Add machine…", addMachineTitle: "Add machine", removeMachine: "Remove “{name}”…",
+      confirmRemoveMachine: "Remove “{name}” from this browser? Its sessions keep running.",
+      addMachineHelp: "Paste the other machine's link from Terminaly → Settings → Web (Copy Link with Token), or its address and token.",
+      machineAllow: "On that machine, allow the address of this page first, in Settings → Web → Other machines:",
+      machineLink: "Link or address", machineToken: "Token, if not in the link", machineName: "Name (optional)",
+      machineBadLink: "That is not a web address.", machineNoToken: "The token or password is missing.",
+      machineNeedsHTTPS: "This page is on HTTPS, so the browser only lets it reach machines on HTTPS.",
+      machineConnecting: "Connecting to {name}…",
+      machineUnreachable: "Cannot connect to {name} ({origin}). Check that it is on and on the same network or VPN, and that its Settings → Web → Other machines allows {here}. Still trying.",
       badToken: "That token or password is not valid.", reconnecting: "Reconnecting…",
       starting: "Starting", working: "Working", idle: "Ready", needsInput: "Needs input", paused: "Paused", exited: "Exited",
       stopped: "Stopped", shell: "Shell", workspace: "Workspace", allWorkspaces: "All workspaces",
@@ -103,6 +112,15 @@
       tokenPlaceholder: "Token de acceso o contraseña", connect: "Conectar", logout: "Cerrar sesión", help: "Ayuda", sessions: "Sesiones",
       empty: "Elige una sesión.", noSessions: "Aún no hay proyectos. Añade uno con el botón + de arriba.",
       permission: "Necesita tu permiso", allow: "Permitir", deny: "Denegar", pause: "Pausar", resume: "Reanudar",
+      machine: "Máquina", addMachine: "Añadir máquina…", addMachineTitle: "Añadir máquina", removeMachine: "Quitar «{name}»…",
+      confirmRemoveMachine: "¿Quitar «{name}» de este navegador? Sus sesiones siguen en marcha.",
+      addMachineHelp: "Pega el enlace de la otra máquina, de Terminaly → Ajustes → Web (Copiar enlace con token), o su dirección y su token.",
+      machineAllow: "Antes, en esa máquina, permite la dirección de esta página en Ajustes → Web → Otras máquinas:",
+      machineLink: "Enlace o dirección", machineToken: "Token, si no va en el enlace", machineName: "Nombre (opcional)",
+      machineBadLink: "Eso no es una dirección web.", machineNoToken: "Falta el token o la contraseña.",
+      machineNeedsHTTPS: "Esta página va por HTTPS y el navegador solo le deja llegar a máquinas con HTTPS.",
+      machineConnecting: "Conectando con {name}…",
+      machineUnreachable: "No se puede conectar con {name} ({origin}). Comprueba que está encendida y en la misma red o VPN, y que en sus Ajustes → Web → Otras máquinas está permitida {here}. Se sigue intentando.",
       badToken: "El token o la contraseña no son válidos.", reconnecting: "Reconectando…",
       starting: "Arrancando", working: "Trabajando", idle: "Listo", needsInput: "Pide respuesta", paused: "En pausa", exited: "Terminado",
       stopped: "Detenida", shell: "Shell", workspace: "Espacio de trabajo", allWorkspaces: "Todos los espacios",
@@ -198,10 +216,37 @@
 
   // MARK: Storage (a private window may refuse it; the page still works for this visit)
 
-  const store = {
+  const browserStore = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} },
   };
+
+  // The machines this page can show: the one that serves it ("home") and those added by hand.
+  // [{ origin, name, named }]; without a name of its own, each goes by what it calls itself.
+  const home = location.origin;
+  let machines = (() => {
+    try { return JSON.parse(browserStore.get("machines") || "[]").filter((m) => m.origin && m.origin !== home); } catch { return []; }
+  })();
+  let machine = browserStore.get("machine") || home;
+  if (!machines.some((m) => m.origin === machine)) machine = home;
+
+  // What is kept in the browser belongs to one machine. Home has the plain keys, as before there were several.
+  const machineKey = (origin, k) => (origin === home ? k : `${origin}|${k}`);
+  const store = {
+    get: (k) => browserStore.get(machineKey(machine, k)),
+    set: (k, v) => browserStore.set(machineKey(machine, k), v),
+  };
+  const storedList = (k) => { try { return JSON.parse(store.get(k) || "[]"); } catch { return []; } };
+
+  // Tokens can arrive in the link (#token=…) so the Mac can show one URL to open; never keep it in the
+  // address bar. The link is the one of the machine that serves the page.
+  const hashToken = new URLSearchParams(location.hash.slice(1)).get("token");
+  if (hashToken) {
+    machine = home;
+    browserStore.set("machine", null);
+    store.set("token", hashToken);
+    history.replaceState(null, "", location.pathname);
+  }
 
   // MARK: Frames
 
@@ -234,7 +279,9 @@
 
   const live = new Map();     // id → SessionInfo from the daemon (running, or exited but not removed)
   let catalog = { workspaces: [], projects: [], presets: [], sessions: [] }; // from the app's state file
-  let current = store.get("session");
+  let current = null;         // the last one open comes back once the machine has answered
+  let loaded = false;         // the machine has answered since it was chosen
+  let unreachable = false;
   let workspace = store.get("workspace") || "";
   let attached = null;
   let ws = null;
@@ -246,7 +293,7 @@
   let catalogTimer = null;
   // Project groups folded on this browser (project id, or "cwd:<folder>" for folders without a project).
   // The order of the projects in this browser (dragged by their name), like `collapsed`.
-  let projectOrder = (() => { try { return JSON.parse(store.get("projectOrder") || "[]"); } catch { return []; } })();
+  let projectOrder = storedList("projectOrder");
   const byProjectOrder = (keys) => {
     const at = (k) => { const i = projectOrder.indexOf(k); return i < 0 ? Infinity : i; };
     return keys.map((k, i) => [k, i]).sort((a, b) => (at(a[0]) - at(b[0])) || (a[1] - b[1])).map((p) => p[0]);
@@ -257,17 +304,11 @@
   let renderPending = false;
   let dragEndedAt = 0;
 
-  const collapsed = new Set((() => { try { return JSON.parse(store.get("collapsed") || "[]"); } catch { return []; } })());
+  const collapsed = new Set(storedList("collapsed"));
   // Restart of a running session: stop it, then start it once the daemon reports the exit.
   const restartAfterExit = new Map(); // id → resume?
   const startedWithParent = new Set();
 
-  // Tokens can arrive in the link (#token=…) so the Mac can show one URL to open; never keep it in the address bar.
-  const hashToken = new URLSearchParams(location.hash.slice(1)).get("token");
-  if (hashToken) {
-    store.set("token", hashToken);
-    history.replaceState(null, "", location.pathname);
-  }
   token = store.get("token");
 
   // MARK: Terminal
@@ -407,7 +448,7 @@
   function connect() {
     clearTimeout(retryTimer);
     setConn("connecting");
-    ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+    ws = new WebSocket(`${machine.replace(/^http/, "ws")}/ws`);
     ws.binaryType = "arraybuffer";
     ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token }));
     ws.onmessage = (ev) => (typeof ev.data === "string" ? onText(JSON.parse(ev.data)) : onFrame(new Uint8Array(ev.data)));
@@ -423,6 +464,12 @@
         return;
       }
       setConn("closed");
+      if (!loaded) {
+        // Not a blank page: the way to another machine is in the list.
+        unreachable = true;
+        showApp();
+        render();
+      }
       retryTimer = setTimeout(connect, retryDelay);
       retryDelay = Math.min(retryDelay * 2, 10000);
     };
@@ -439,6 +486,12 @@
       case "ready":
         retryDelay = 1000;
         catalog = msg.catalog || catalog;
+        if (!loaded) {
+          loaded = true;
+          unreachable = false;
+          current = store.get("session");
+        }
+        nameMachine();
         showApp();
         setConn("open");
         send({ type: "list" }, (r) => {
@@ -725,7 +778,7 @@
   function renderWorkspaces() {
     const sel = $("workspace");
     const opts = [["", t("allWorkspaces")], ...catalog.workspaces.map((w) => [w.id, w.name])];
-    if (workspace && !catalog.workspaces.some((w) => w.id === workspace)) workspace = "";
+    if (loaded && workspace && !catalog.workspaces.some((w) => w.id === workspace)) workspace = "";
     sel.replaceChildren(...opts.map(([v, label]) => { const o = el("option", null, label); o.value = v; return o; }));
     sel.value = workspace;
     sel.parentElement.hidden = catalog.workspaces.length < 2;
@@ -844,7 +897,10 @@
       .filter((g) => !workspace || (g.id && g.workspaceID === workspace));
 
     $("add-project").hidden = !catalog.manage;
-    if (groups.length === 0) list.append(el("p", "none", t("noSessions")));
+    if (groups.length === 0) {
+      list.append(el("p", "none", loaded ? t("noSessions")
+        : t(unreachable ? "machineUnreachable" : "machineConnecting", { name: machineName(machine), origin: machine, here: home })));
+    }
     for (const g of groups) {
       const key = groupKey(g);
       const folded = collapsed.has(key);
@@ -2178,6 +2234,8 @@
     $("login").hidden = false;
     $("login-error").hidden = !error;
     $("login-error").textContent = error || "";
+    $("login-machine").hidden = !machines.length;
+    $("login-machine").firstElementChild.textContent = machineName(machine);
     $("token").focus();
   }
 
@@ -2201,10 +2259,149 @@
     cancelDictation();
     store.set("token", null);
     token = null;
-    if (ws) { ws.onclose = null; ws.close(); ws = null; }
-    attached = null;
+    dropConnection();
     showLogin();
   };
+
+  // MARK: Machines
+
+  const machineName = (origin) => (origin === home ? browserStore.get("machineName") : machines.find((m) => m.origin === origin)?.name)
+    || new URL(origin).host;
+  const saveMachines = () => browserStore.set("machines", machines.length ? JSON.stringify(machines) : null);
+
+  /// The machine just said what it calls itself; a name given when adding it wins.
+  function nameMachine() {
+    const name = catalog.machine;
+    const m = machines.find((m) => m.origin === machine);
+    if (name && machine === home) browserStore.set("machineName", name);
+    else if (name && m && !m.named) { m.name = name; saveMachines(); }
+    showMachine();
+  }
+
+  function showMachine() {
+    $("machine-name").textContent = machines.length ? machineName(machine) : "Terminaly";
+  }
+
+  function dropConnection() {
+    clearTimeout(retryTimer);
+    clearTimeout(catalogTimer);
+    clearTimeout(statsTimer);
+    if (ws) { ws.onopen = ws.onmessage = ws.onclose = null; ws.close(); ws = null; }
+    pending.clear();
+    attached = null;
+  }
+
+  /// Leaves nothing of the machine that was shown: what is on screen must be what gets the keys.
+  function switchMachine(origin) {
+    cancelDictation();
+    recording?.cancel();
+    voiceWaiting = null;
+    for (const d of document.querySelectorAll("dialog[open]")) d.close();
+    closeMenu();
+    hideError();
+    toggleResources(false);
+    dropConnection();
+
+    machine = origin;
+    browserStore.set("machine", origin === home ? null : origin);
+    token = store.get("token");
+    workspace = store.get("workspace") || "";
+    projectOrder = storedList("projectOrder");
+    collapsed.clear();
+    for (const k of storedList("collapsed")) collapsed.add(k);
+
+    loaded = unreachable = false;
+    current = null;
+    retryDelay = 1000;
+    live.clear();
+    catalog = { workspaces: [], projects: [], presets: [], sessions: [] };
+    restartAfterExit.clear();
+    startedWithParent.clear();
+    mcpMenu = null;
+    crons = []; cronsOld = false; cronsFor = null; cronError = null;
+    ideas = []; ideasOld = false; ideasFor = null; ideaError = null; ideasStale = false;
+    ideaDrafts.clear();
+    ideaWhole.clear();
+    sandboxesFor = null;
+    usage = new Map();
+    hostUsage = null;
+    lastCPU.clear();
+    $("usage-summary").textContent = "";
+    if (termOpened) term.reset();
+    setForeign(false);
+    $("terminal-card").hidden = true;
+    $("empty").hidden = false;
+    showMachine();
+    if (!token) return showLogin();
+    showApp();
+    render();
+    connect();
+  }
+
+  function openMachineMenu(at) {
+    const items = [home, ...machines.map((m) => m.origin)].map((origin) => {
+      const { host } = new URL(origin);
+      return {
+        label: machineName(origin), detail: machineName(origin) === host ? null : host, checked: origin === machine,
+        run: () => { if (origin !== machine) switchMachine(origin); },
+      };
+    });
+    items.push("-", { label: t("addMachine"), run: openAddMachine });
+    if (machine !== home) items.push({ label: t("removeMachine", { name: machineName(machine) }), danger: true, run: removeMachine });
+    showMenu("machine", t("machine"), items, at);
+  }
+
+  function removeMachine() {
+    const origin = machine;
+    if (!confirm(t("confirmRemoveMachine", { name: machineName(origin) }))) return;
+    machines = machines.filter((m) => m.origin !== origin);
+    saveMachines();
+    switchMachine(home);
+    for (const k of ["token", "session", "workspace", "projectOrder", "collapsed"]) browserStore.set(machineKey(origin, k), null);
+  }
+
+  function openAddMachine() {
+    $("machine-form").reset();
+    $("machine-error").hidden = true;
+    $("machine-here").textContent = home;
+    $("machine-dialog").showModal();
+    $("machine-link").focus();
+  }
+
+  /// A pasted link carries the token after "#"; an address alone may come without scheme or port.
+  function parseMachine(text) {
+    const bare = !/^[a-z]+:\/\//i.test(text);
+    let url;
+    try { url = new URL(bare ? `${location.protocol}//${text}` : text); } catch { return null; }
+    if (!/^https?:$/.test(url.protocol) || !url.hostname) return null;
+    if (bare && !url.port && url.protocol === "http:") url.port = "7878";
+    return { origin: url.origin, token: new URLSearchParams(url.hash.slice(1)).get("token") };
+  }
+
+  $("machine-form").onsubmit = (ev) => {
+    ev.preventDefault();
+    const fail = (key) => { $("machine-error").textContent = t(key); $("machine-error").hidden = false; };
+    const found = parseMachine($("machine-link").value.trim());
+    if (!found) return fail("machineBadLink");
+    if (location.protocol === "https:" && found.origin.startsWith("http:")) return fail("machineNeedsHTTPS");
+    const secret = found.token || $("machine-token").value.trim() || browserStore.get(machineKey(found.origin, "token"));
+    if (!secret) return fail("machineNoToken");
+    const name = $("machine-new-name").value.trim();
+    if (found.origin !== home) {
+      const old = machines.find((m) => m.origin === found.origin);
+      const entry = name ? { origin: found.origin, name, named: true } : old || { origin: found.origin };
+      machines = old ? machines.map((m) => (m === old ? entry : m)) : [...machines, entry];
+      saveMachines();
+    }
+    browserStore.set(machineKey(found.origin, "token"), secret);
+    $("machine-form").reset();
+    switchMachine(found.origin);
+  };
+  $("machine-cancel").onclick = () => { $("machine-form").reset(); $("machine-dialog").close(); };
+  for (const id of ["machine", "login-machine"]) {
+    $(id).onclick = (ev) => { ev.stopPropagation(); openMachineMenu($(id)); };
+  }
+
   $("workspace").onchange = (ev) => {
     workspace = ev.target.value;
     store.set("workspace", workspace || null);
@@ -2243,6 +2440,7 @@
     else pollStats();
   });
 
+  showMachine();
   if (token) connect();
   else showLogin();
 })();

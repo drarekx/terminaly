@@ -90,8 +90,21 @@ button { font: inherit; color: inherit; cursor: pointer; }
   display: flex; flex-direction: column; min-width: 0; min-height: 0;
 }
 .sidebar-head { display: flex; align-items: center; gap: 8px; padding: 14px 14px 10px; }
+.machine {
+  display: flex; align-items: center; gap: 5px; min-width: 0; height: 28px; margin-left: -4px; padding: 0 4px;
+  background: none; border: 0; border-radius: 6px;
+}
+.machine:hover { background: var(--hover); }
+.machine span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.machine .chevron { color: var(--text-3); }
 .brand { font-weight: 700; font-size: 14px; }
-.conn { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--exited); }
+.login-card .machine { align-self: center; max-width: 100%; margin: 0; }
+.machine-here {
+  padding: 8px 10px; border-radius: 7px; background: var(--ground);
+  font: 13px var(--mono); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all;
+}
+@media (pointer: coarse) { #machine-form input { font-size: 16px; } }  /* under 16px iOS zooms the page on focus */
+.conn { flex: none; margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--exited); }
 .conn[data-state="open"] { background: var(--idle); }
 .conn[data-state="connecting"] { background: var(--needs); }
 .workspace-pick { padding: 0 14px 6px; }

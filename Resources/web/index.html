@@ -21,6 +21,7 @@
   <form id="login-form" class="login-card">
     <img src="icon.svg" alt="" width="48" height="48">
     <h1>Terminaly</h1>
+    <button type="button" id="login-machine" class="machine" aria-haspopup="menu" aria-expanded="false" data-i18n-title="machine" hidden><span></span><svg class="chevron" viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <p data-i18n="loginHelp">Enter the access token or password from Terminaly → Settings → Web on your Mac.</p>
     <!-- For password managers, which file a password under a user name. -->
     <input type="text" name="username" autocomplete="username" value="terminaly" hidden>
@@ -45,11 +46,28 @@
   </form>
 </dialog>
 
+<dialog id="machine-dialog" class="dialog">
+  <form id="machine-form" class="login-card" method="dialog">
+    <h1 data-i18n="addMachineTitle">Add machine</h1>
+    <p data-i18n="machineAllow">On that machine, allow the address of this page first, in Settings → Web → Other machines:</p>
+    <code id="machine-here" class="machine-here"></code>
+    <p data-i18n="addMachineHelp">Paste the other machine's link from Terminaly → Settings → Web (Copy Link with Token), or its address and token.</p>
+    <input id="machine-link" type="text" inputmode="url" spellcheck="false" autocapitalize="off" autocomplete="off" data-i18n-placeholder="machineLink" data-i18n-label="machineLink" placeholder="Link or address" required>
+    <input id="machine-token" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="machineToken" data-i18n-label="machineToken" placeholder="Token or password">
+    <input id="machine-new-name" type="text" autocomplete="off" data-i18n-placeholder="machineName" data-i18n-label="machineName" placeholder="Name (optional)">
+    <p id="machine-error" class="error" role="alert" hidden></p>
+    <div class="dialog-buttons">
+      <button type="button" id="machine-cancel" class="secondary" data-i18n="cancel">Cancel</button>
+      <button type="submit" class="primary" data-i18n="add">Add</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="app" class="app" hidden>
   <aside id="sidebar" class="sidebar">
     <header class="sidebar-head">
       <img src="icon.svg" alt="" width="22" height="22">
-      <span class="brand">Terminaly</span>
+      <button id="machine" class="machine brand" aria-haspopup="menu" aria-expanded="false" data-i18n-title="machine"><span id="machine-name">Terminaly</span><svg class="chevron" viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <span id="conn" class="conn" data-state="connecting"></span>
       <button id="palette-open" class="icon-btn" aria-label="Search projects and sessions" data-i18n-label="search">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.2 10.2l3.3 3.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>

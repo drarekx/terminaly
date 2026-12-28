@@ -36,6 +36,16 @@ enum SelfTest {
         return cond()
     }
 
+    /// Settings → Web → Other machines takes what a person pastes and must keep what a browser sends.
+    private static func webOriginChecks() -> Bool {
+        let cases: [(String, String?)] = [
+            ("http://Other-Mac:7878/#token=a%2Fb", "http://other-mac:7878"), (" other-mac:7878 ", "http://other-mac:7878"),
+            ("https://mac.example.com:443/", "https://mac.example.com"), ("ftp://other-mac", nil), ("", nil),
+        ]
+        let old = try? JSONDecoder().decode(WebConfig.self, from: Data(#"{"enabled":true,"port":7878,"token":"t"}"#.utf8))
+        return cases.allSatisfy { WebConfig.origin(from: $0.0) == $0.1 } && old?.allows(origin: "http://other-mac:7878") == false
+    }
+
     private static func steps(_ store: AppStore) async {
         // 0. Workspaces: legacy migration (when seeded), per-workspace layouts, moving projects.
         if !workspaceChecks(store) { return }
@@ -48,6 +58,7 @@ enum SelfTest {
         if !pinAndClearChecks() { return finish(false, "pinned order / clear context") }
         if !cronChecks() { return finish(false, "cron schedules") }
         if !ideaChecks() { return finish(false, "ideas") }
+        if !webOriginChecks() { return finish(false, "web origins") }
 
         let project = store.addProject(at: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
         if let ws = store.selectedWorkspaceID { store.moveProject(project.id, to: ws) }

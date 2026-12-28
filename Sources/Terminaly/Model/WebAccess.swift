@@ -57,6 +57,23 @@ final class WebAccess {
         return true
     }
 
+    /// Lets the page of another machine connect to this one. False if it is not a web address.
+    @discardableResult
+    func allowOrigin(_ text: String) -> Bool {
+        guard let origin = WebConfig.origin(from: text) else { return false }
+        guard !config.allows(origin: origin) else { return true }
+        config.allowedOrigins = (config.allowedOrigins ?? []) + [origin]
+        save()
+        return true
+    }
+
+    /// Restarts the bridge, which also cuts the pages of that machine that are open now.
+    func removeOrigin(_ origin: String) {
+        config.allowedOrigins?.removeAll { $0 == origin }
+        save()
+        if config.enabled { restart() }
+    }
+
     private func save() {
         do {
             try config.save()

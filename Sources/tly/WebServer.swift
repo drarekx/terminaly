@@ -2,6 +2,7 @@ import CryptoKit
 import Darwin
 import Foundation
 import Network
+import SystemConfiguration
 import TerminalyKit
 
 /// `tly web`: serves the browser UI on the local network and bridges each WebSocket to its own
@@ -146,8 +147,10 @@ final class WebServer {
         guard req.method == "GET" else { return respond(conn, status: "405 Method Not Allowed") }
 
         if path == "/ws" {
-            // Another site open in the same browser must not be able to reach the sessions.
-            if let origin = req.headers["origin"], URL(string: origin)?.hostPort != host {
+            // Another site open in the same browser must not be able to reach the sessions. The pages of
+            // the person's other machines may, once allowed in Settings (read now: no restart needed).
+            if let origin = req.headers["origin"], URL(string: origin)?.hostPort != host,
+               WebConfig.load()?.allows(origin: origin) != true {
                 return respond(conn, status: "403 Forbidden")
             }
             guard req.headers["upgrade"]?.lowercased() == "websocket", let key = req.headers["sec-websocket-key"] else {
@@ -170,13 +173,14 @@ final class WebServer {
               let body = try? Data(contentsOf: webRoot.appendingPathComponent(file.name)) else {
             return respond(conn, status: "404 Not Found")
         }
+        // The page may connect to other machines: only the browser knows which ones were added.
         let headers = [
             "Content-Type: \(file.type)",
             "Cache-Control: no-cache",
             "X-Content-Type-Options: nosniff",
             "X-Frame-Options: DENY",
             "Referrer-Policy: no-referrer",
-            "Content-Security-Policy: default-src 'self'; connect-src 'self' ws://\(host) wss://\(host); style-src 'self' 'unsafe-inline'; img-src 'self' data:",
+            "Content-Security-Policy: default-src 'self'; connect-src 'self' ws: wss:; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
         ]
         respond(conn, status: "200 OK", headers: headers, body: body)
     }
@@ -210,6 +214,8 @@ final class WebServer {
         let state = AppStateFile.load()
         let voice = VoiceConfig.load()
         return [
+            // What the page calls this machine when it shows several.
+            "machine": SCDynamicStoreCopyComputerName(nil, nil) as String? ?? "",
             // Dictation: whether there is a key, never the key.
             "voice": ["hasKey": !voice.key.isEmpty, "model": voice.model, "language": voice.language],
             // Docker sandboxes, only where sbx is installed.

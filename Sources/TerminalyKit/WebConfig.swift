@@ -7,6 +7,9 @@ public struct WebConfig: Codable, Equatable, Sendable {
     public var enabled: Bool
     public var port: Int
     public var token: String
+    /// Pages of other machines that may connect here ("http://my-mac:7878"), so one page can show
+    /// several machines. They still need this machine's token. Optional: older files don't have it.
+    public var allowedOrigins: [String]?
 
     public static let defaultPort = 7878
 
@@ -21,6 +24,21 @@ public struct WebConfig: Codable, Equatable, Sendable {
         var bytes = [UInt8](repeating: 0, count: 32)
         arc4random_buf(&bytes, bytes.count)
         return bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The address of a page as browsers send it in `Origin`: scheme, host and port, without the default
+    /// port. Whatever follows (a path, the token of a pasted link) is dropped. Nil if it is not a web address.
+    public static func origin(from text: String) -> String? {
+        var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.contains("://") { text = "http://" + text }
+        guard let url = URLComponents(string: text), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+        guard let port = url.port, port != (scheme == "https" ? 443 : 80) else { return "\(scheme)://\(host)" }
+        return "\(scheme)://\(host):\(port)"
+    }
+
+    public func allows(origin: String) -> Bool {
+        (allowedOrigins ?? []).contains(origin)
     }
 
     public static let minPasswordLength = 12

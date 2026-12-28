@@ -29,6 +29,14 @@
         { only: "mac", ul: [
           "**+** in the header adds a project: a folder on the Mac, in the workspace shown here. Renaming and removing projects, and workspaces, are in the Mac app.",
         ] },
+        { only: "mac", h: "Several machines" },
+        { only: "mac", p: "With Terminaly on more than one Mac, one page can show them all, one at a time. Open the menu at the top left (**Terminaly**) and choose **Add machine…**:" },
+        { only: "mac", ul: [
+          "On the other Mac, turn on **Settings → Web** and, under **Other machines**, allow the address the dialog shows: the one of this page.",
+          "Paste here its link (**Copy Link with Token**), or its address and token.",
+          "Switch from the same menu. The machines and their tokens are kept in this browser, which must reach each one by itself (same network or VPN).",
+        ] },
+        { only: "mac", note: "The page comes from the machine you opened it on: if that one is off, it does not load. Install it on the home screen from the one that is always on." },
         { h: "What the colours mean" },
         { keys: [
           ["Blue", "Working. The line under the name says what it is doing: `Edit app.js`, `Bash: npm test`."],
@@ -224,7 +232,7 @@
           "**Stop** frees memory. Resume the conversation later.",
           "Switching off MCP servers you do not use is what saves the most memory per session.",
         ] },
-        { h: "The dot next to “Terminaly” is not green" },
+        { h: "The dot at the top of the list is not green" },
         { p: "The page has lost its connection and retries by itself. If it asks for the token again, it has changed." },
         { only: "server", p: "`tly web status` on the server shows the address and the token; `tly web token` makes a new one and `tly web password` sets a password of your own instead (12 characters or more), to keep in a password manager." },
         { only: "mac", p: "The address and the token are in the Mac app, **Settings → Web**. **Set Password…** there replaces the token with a password of your own (12 characters or more), to keep in a password manager." },
@@ -259,6 +267,14 @@
         { only: "mac", ul: [
           "El **+** de la cabecera añade un proyecto: una carpeta del Mac, en el espacio que se ve aquí. Renombrar y quitar proyectos, y los espacios, están en la app del Mac.",
         ] },
+        { only: "mac", h: "Varias máquinas" },
+        { only: "mac", p: "Con Terminaly en más de un Mac, una sola página puede enseñarlos todos, uno cada vez. Abre el menú de arriba a la izquierda (**Terminaly**) y elige **Añadir máquina…**:" },
+        { only: "mac", ul: [
+          "En el otro Mac, activa **Ajustes → Web** y, en **Otras máquinas**, permite la dirección que enseña el diálogo: la de esta página.",
+          "Pega aquí su enlace (**Copiar enlace con token**), o su dirección y su token.",
+          "Cambia de una a otra en el mismo menú. Las máquinas y sus tokens se guardan en este navegador, que tiene que llegar a cada una por sí mismo (misma red o VPN).",
+        ] },
+        { only: "mac", note: "La página viene de la máquina en la que la abriste: si está apagada, no carga. Instálala en la pantalla de inicio desde la que esté siempre encendida." },
         { h: "Qué significan los colores" },
         { keys: [
           ["Azul", "Trabajando. La línea bajo el nombre dice qué hace: `Edit app.js`, `Bash: npm test`."],
@@ -454,7 +470,7 @@
           "**Detener** libera memoria. Reanuda la conversación después.",
           "Apagar los servidores MCP que no usas es lo que más memoria ahorra por sesión.",
         ] },
-        { h: "El punto junto a «Terminaly» no está verde" },
+        { h: "El punto de encima de la lista no está verde" },
         { p: "La página ha perdido la conexión y reintenta sola. Si vuelve a pedir el token, es que ha cambiado." },
         { only: "server", p: "`tly web status` en el servidor muestra la dirección y el token; `tly web token` genera uno nuevo y `tly web password` pone en su lugar una contraseña tuya (12 caracteres o más), para guardarla en un gestor de contraseñas." },
         { only: "mac", p: "La dirección y el token están en la app del Mac, **Ajustes → Web**. **Establecer contraseña…** cambia el token por una contraseña tuya (12 caracteres o más), para guardarla en un gestor de contraseñas." },

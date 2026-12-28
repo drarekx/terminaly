@@ -445,6 +445,8 @@ private struct WebSettings: View {
     @State private var settingPassword = false
     @State private var password = ""
     @State private var passwordRejected = false
+    @State private var newOrigin = ""
+    @State private var originRejected = false
 
     var body: some View {
         Form {
@@ -540,6 +542,29 @@ private struct WebSettings: View {
                     Text("The link signs the browser in without typing the token. A new token signs out every browser.")
                         .font(Theme.Font.caption).foregroundStyle(Theme.secondaryText)
                 }
+
+                Section("Other machines") {
+                    ForEach(web.config.allowedOrigins ?? [], id: \.self) { origin in
+                        HStack {
+                            Text(origin).font(Theme.Font.mono).textSelection(.enabled)
+                            Spacer()
+                            Button { web.removeOrigin(origin) } label: { Image(systemName: "minus.circle") }
+                                .buttonStyle(IconButtonStyle())
+                                .help("Remove")
+                                .accessibilityLabel("Remove")
+                        }
+                    }
+                    HStack {
+                        TextField("Page address", text: $newOrigin, prompt: Text(verbatim: "http://my-mac:7878"))
+                            .onSubmit(applyOrigin)
+                        Button("Allow", action: applyOrigin)
+                            .buttonStyle(SecondaryButtonStyle(compact: true))
+                            .disabled(newOrigin.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                    Text("To see this Mac from the page of another machine, allow here the address that page opens with. It also needs this Mac's token.")
+                        .font(Theme.Font.caption)
+                        .foregroundStyle(originRejected ? Theme.removed : Theme.secondaryText)
+                }
             }
         }
         .formStyle(.grouped)
@@ -555,6 +580,11 @@ private struct WebSettings: View {
         guard !passwordRejected else { return }
         password = ""
         settingPassword = false
+    }
+
+    private func applyOrigin() {
+        originRejected = !web.allowOrigin(newOrigin)
+        if !originRejected { newOrigin = "" }
     }
 
     private func applyPort() {
