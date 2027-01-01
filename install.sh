@@ -27,11 +27,12 @@ ditto -x -k "$tmp/Terminaly.zip" "$tmp"
 [[ -d "$tmp/Terminaly.app" ]] || fail "El archivo descargado no contiene Terminaly.app"
 
 # Close a running copy so it can be replaced. Sessions keep running in the tly host.
-if pgrep -x Terminaly >/dev/null; then
+# -a: run from a Terminaly session, the app is an ancestor of this script and would be left out.
+if pgrep -ax Terminaly >/dev/null; then
     bold "Cerrando Terminaly (las sesiones siguen vivas)…"
     osascript -e 'quit app "Terminaly"' 2>/dev/null || true
     sleep 1
-    pkill -x Terminaly 2>/dev/null || true
+    pkill -ax Terminaly 2>/dev/null || true
 fi
 
 dest="${TERMINALY_INSTALL_DIR:-/Applications}"
