@@ -16,6 +16,8 @@ final class WebServer {
     private var bridges: [ObjectIdentifier: WebBridge] = [:]
     private var failedLogins: [Date] = []
     private var signalSources: [DispatchSourceSignal] = []
+    /// Dictation without leaving this Mac. One for all the pages: the model downloads once.
+    let localVoice = LocalVoice(executable: selfPath)
 
     /// Files the page may load; anything else is a 404, so no path ever reaches the filesystem.
     private static let files: [String: (name: String, type: String)] = [
@@ -50,6 +52,13 @@ final class WebServer {
     init(config: WebConfig, webRoot: URL) {
         self.config = config
         self.webRoot = webRoot
+        localVoice.onChange = { [weak self] in
+            guard let self else { return }
+            self.queue.async {
+                let summary = self.voiceSummary(VoiceConfig.load())
+                for bridge in self.bridges.values { bridge.voiceChanged(summary) }
+            }
+        }
     }
 
     /// The web files live in the app bundle (Contents/Resources/web) or, for `swift build`, in the repo.
@@ -212,12 +221,10 @@ final class WebServer {
     /// The daemon only knows the sessions that are running.
     func catalog() -> [String: Any] {
         let state = AppStateFile.load()
-        let voice = VoiceConfig.load()
         return [
             // What the page calls this machine when it shows several.
             "machine": SCDynamicStoreCopyComputerName(nil, nil) as String? ?? "",
-            // Dictation: whether there is a key, never the key.
-            "voice": ["hasKey": !voice.key.isEmpty, "model": voice.model, "language": voice.language],
+            "voice": voiceSummary(VoiceConfig.load()),
             // Docker sandboxes, only where sbx is installed.
             "sbx": Sandbox.available,
             // The page may add projects and delete saved sessions (the app applies it: WebChanges).
@@ -242,6 +249,24 @@ final class WebServer {
                 ]
             },
         ]
+    }
+
+    /// Dictation as the page sees it: whether there is a key, never the key. `onMac` only where the helper is.
+    func voiceSummary(_ config: VoiceConfig) -> [String: Any] {
+        var out: [String: Any] = ["hasKey": !config.key.isEmpty, "model": config.model, "language": config.language,
+                                  "engine": config.engine ?? "openrouter"]
+        guard localVoice.available else { return out }
+        var model: [String: Any] = ["languages": LocalVoice.languages]
+        switch localVoice.state {
+        case .missing: model["state"] = "missing"
+        case .downloading(let percent): model["state"] = "downloading"; model["progress"] = percent
+        case .ready: model["state"] = "ready"
+        case .failed(let why): model["state"] = "failed"; model["error"] = why
+        }
+        out["onMac"] = model
+        // Empty until one is chosen: the page then goes by its own language.
+        out["localLanguage"] = config.localLanguage ?? (LocalVoice.languages.contains(config.language) ? config.language : "")
+        return out
     }
 
     func log(_ s: String) {
@@ -387,9 +412,11 @@ final class WebBridge {
         case "restartHost":
             requestRestart(cols: cols, rows: rows)
         case "voice", "voiceSet":
-            voice(obj, set: type == "voiceSet")
+            voice(obj, set: type == "voiceSet", server: server)
+        case "voiceDownload":
+            server.localVoice.startDownload()
         case "transcribe":
-            transcribe(obj)
+            transcribe(obj, server: server)
         case "listDirs":
             let typed = obj["path"] as? String ?? ""
             sendJSON(["type": "dirs", "path": typed, "dirs": Self.folders(matching: typed)])
@@ -524,51 +551,85 @@ final class WebBridge {
     // MARK: Dictation
 
     /// The dictation settings and the models to pick from. The key itself never goes to the page.
-    private func voice(_ obj: [String: Any], set: Bool) {
+    private func voice(_ obj: [String: Any], set: Bool, server: WebServer) {
         var config = VoiceConfig.load()
         var problem: String?
         if set {
             if let key = obj["key"] as? String { config.key = key.trimmingCharacters(in: .whitespacesAndNewlines) }
             if let model = obj["model"] as? String, !model.isEmpty, model.count <= 200 { config.model = model }
             if let language = obj["language"] as? String, language.count <= 8 { config.language = language }
+            if let engine = obj["engine"] as? String, ["openrouter", "local"].contains(engine) { config.engine = engine }
+            if let language = obj["localLanguage"] as? String, LocalVoice.languages.contains(language) { config.localLanguage = language }
             do { try config.save() } catch { problem = error.localizedDescription }
         }
-        var reply: [String: Any] = ["type": "voice", "hasKey": !config.key.isEmpty, "model": config.model, "language": config.language]
+        var reply = server.voiceSummary(config)
+        reply["type"] = "voice"
         if set { reply["saved"] = problem == nil }
         if let problem { reply["error"] = problem }
         // Saving does not need the list again.
         guard !set else { return sendJSON(reply) }
-        let base = reply
         Task { [weak self] in
-            var message = base
+            var message: [String: Any] = [:]
             do {
                 message["models"] = try await OpenRouter.models().map { ["id": $0.id, "name": $0.name] }
             } catch {
-                message["error"] = error.localizedDescription
+                message["modelsError"] = error.localizedDescription
             }
-            let done = message
+            let found = message
             guard let self else { return }
-            self.queue.async { self.sendJSON(done) }
+            self.queue.async {
+                // Settings as they are now: they may have changed while the list was on its way.
+                guard let server = self.server else { return }
+                self.sendJSON(server.voiceSummary(VoiceConfig.load()).merging(found) { $1 }.merging(["type": "voice"]) { $1 })
+            }
         }
     }
 
+    /// The local model is arriving, has arrived or has failed.
+    func voiceChanged(_ summary: [String: Any]) {
+        guard authenticated, !closed else { return }
+        sendJSON(summary.merging(["type": "voice"]) { $1 })
+    }
+
     /// What the page recorded, to text. The page types it: here it only passes through, and neither the
-    /// audio nor the words are written anywhere.
-    private func transcribe(_ obj: [String: Any]) {
+    /// audio nor the words are written anywhere. The engine is the one the page showed while recording, and
+    /// one never stands in for the other: audio meant to stay on this Mac must not reach OpenRouter.
+    private func transcribe(_ obj: [String: Any], server: WebServer) {
         let request = obj["request"] as? Int ?? 0
         let config = VoiceConfig.load()
-        guard !config.key.isEmpty else {
-            return sendJSON(["type": "transcript", "request": request, "noKey": true, "error": "no OpenRouter key"])
+        let engine = obj["engine"] as? String ?? config.engine ?? "openrouter"
+        func refuse(_ error: String, _ more: [String: Any] = [:]) {
+            sendJSON(["type": "transcript", "request": request, "error": error].merging(more) { $1 })
         }
-        guard let wav = obj["wav"] as? String, !wav.isEmpty else {
-            return sendJSON(["type": "transcript", "request": request, "error": "no audio"])
+        guard let wav = obj["wav"] as? String, !wav.isEmpty else { return refuse("no audio") }
+        let name: String
+        let work: @Sendable () async throws -> OpenRouter.Transcript
+        switch engine {
+        case "openrouter":
+            guard !config.key.isEmpty else { return refuse("no OpenRouter key", ["noKey": true]) }
+            name = config.model
+            work = { try await OpenRouter.transcribe(wav: wav, config: config) }
+        case "local":
+            let voice = server.localVoice
+            switch voice.state {
+            case .ready, .downloading: break
+            case .missing, .failed: return refuse("the \(LocalVoice.engineName) model is not downloaded", ["noModel": true])
+            }
+            guard let language = obj["language"] as? String ?? config.localLanguage, LocalVoice.languages.contains(language) else {
+                return refuse("\(LocalVoice.engineName) does not know that language")
+            }
+            guard let audio = Data(base64Encoded: wav) else { return refuse("bad audio") }
+            name = LocalVoice.engineName
+            work = { try await voice.transcribe(wav: audio, language: language) }
+        default:
+            return refuse("unknown engine")
         }
         Task { [weak self] in
             let started = Date()
-            var message: [String: Any] = ["type": "transcript", "request": request, "model": config.model]
-            var note = "transcribed with \(config.model)"
+            var message: [String: Any] = ["type": "transcript", "request": request, "model": name]
+            var note = "transcribed with \(name)"
             do {
-                let result = try await OpenRouter.transcribe(wav: wav, config: config)
+                let result = try await work()
                 message["text"] = result.text
                 message["took"] = Date().timeIntervalSince(started)
                 if let seconds = result.seconds { message["seconds"] = seconds }
@@ -576,7 +637,7 @@ final class WebBridge {
             } catch {
                 message["error"] = error.localizedDescription
                 if (error as? OpenRouter.Failure)?.status == 401 { message["noKey"] = true }
-                note = "transcription with \(config.model) failed: \(error.localizedDescription)"
+                note = "transcription with \(name) failed: \(error.localizedDescription)"
             }
             let done = message, line = note
             guard let self else { return }

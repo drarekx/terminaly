@@ -8,6 +8,11 @@ public struct VoiceConfig: Codable, Equatable, Sendable {
     public var model: String
     /// ISO 639-1 code; empty lets the model detect it.
     public var language: String
+    /// Who turns the audio into text: `openrouter` or `local`. Optional, like every later field: a file that
+    /// does not decode would lose the saved key.
+    public var engine: String?
+    /// The local engine cannot detect the language and knows fewer, so it has its own.
+    public var localLanguage: String?
 
     /// Multilingual, quick and among the cheapest.
     public static let defaultModel = "openai/whisper-large-v3-turbo"

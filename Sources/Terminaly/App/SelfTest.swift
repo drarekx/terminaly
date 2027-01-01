@@ -37,6 +37,15 @@ enum SelfTest {
     }
 
     /// Settings → Web → Other machines takes what a person pastes and must keep what a browser sends.
+    /// A `voice.json` from before the local engine keeps its key, and the helper's answer is made safe to type.
+    private static func voiceChecks() -> Bool {
+        let old = try? JSONDecoder().decode(VoiceConfig.self, from: Data(#"{"key":"k","model":"m","language":"ca"}"#.utf8))
+        let heard = LocalVoice.parse(Data(#"{"text":" run\u000athe \u001btests","seconds":1.5}"#.utf8))
+        return old?.key == "k" && old?.engine == nil && old?.localLanguage == nil
+            && heard?.text == "run the tests" && heard?.seconds == 1.5 && heard?.cost == nil
+            && LocalVoice.parse(Data("{}".utf8)) == nil && LocalVoice.parse(Data()) == nil
+    }
+
     private static func webOriginChecks() -> Bool {
         let cases: [(String, String?)] = [
             ("http://Other-Mac:7878/#token=a%2Fb", "http://other-mac:7878"), (" other-mac:7878 ", "http://other-mac:7878"),
@@ -59,6 +68,7 @@ enum SelfTest {
         if !cronChecks() { return finish(false, "cron schedules") }
         if !ideaChecks() { return finish(false, "ideas") }
         if !webOriginChecks() { return finish(false, "web origins") }
+        if !voiceChecks() { return finish(false, "voice") }
 
         let project = store.addProject(at: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
         if let ws = store.selectedWorkspaceID { store.moveProject(project.id, to: ws) }

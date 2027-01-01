@@ -94,6 +94,10 @@
       cronNext: "next {when}", cronLast: "last run {when}", cronRuns: "runs: {n}", cronOff: "off", cronLastError: "Last run: {error}",
       save: "Save", voiceDictate: "Dictate", voiceMenu: "Voice Dictation…", voiceTitle: "Voice dictation", voiceDone: "Done",
       voiceHelp: "What you say is sent to OpenRouter, turned into text and typed into the open session. Enter is not pressed for you.",
+      voiceHelpLocal: "What you say is turned into text on the Mac, without leaving it, and typed into the open session. Enter is not pressed for you. Free and quick, but it mishears technical words in another language.",
+      voiceEngine: "Transcribe with", voiceLocalName: "TinyASR (on the Mac)", voiceNoKeyYet: "no key", voiceToDownload: "download 34 MB",
+      voiceDownload: "Download Model (34 MB)", voiceDownloading: "Downloading the model… {p}%", voiceReady: "Model downloaded.",
+      voiceDownloadFailed: "Could not download the model", voiceNeedsModel: "Download the TinyASR model first.",
       voiceKey: "OpenRouter key", voiceKeySaved: "Saved. Type another to replace it", voiceForget: "Remove the saved key",
       confirmVoiceForget: "Remove the OpenRouter key saved on the Mac?",
       voicePlain: "The key is kept on the Mac. This page is not encrypted (HTTP), so save it from the Mac itself or on a network you trust.",
@@ -188,6 +192,10 @@
       cronNext: "próxima {when}", cronLast: "última {when}", cronRuns: "ejecuciones: {n}", cronOff: "desactivada", cronLastError: "Última ejecución: {error}",
       save: "Guardar", voiceDictate: "Dictar", voiceMenu: "Dictado por voz…", voiceTitle: "Dictado por voz", voiceDone: "Listo",
       voiceHelp: "Lo que dices se envía a OpenRouter, se convierte en texto y se escribe en la sesión abierta. No se pulsa Enter por ti.",
+      voiceHelpLocal: "Lo que dices se convierte en texto en el Mac, sin salir de él, y se escribe en la sesión abierta. No se pulsa Enter por ti. Gratis y rápido, pero falla con palabras técnicas en otro idioma.",
+      voiceEngine: "Transcribir con", voiceLocalName: "TinyASR (en el Mac)", voiceNoKeyYet: "sin clave", voiceToDownload: "descargar 34 MB",
+      voiceDownload: "Descargar modelo (34 MB)", voiceDownloading: "Descargando el modelo… {p} %", voiceReady: "Modelo descargado.",
+      voiceDownloadFailed: "No se ha podido descargar el modelo", voiceNeedsModel: "Descarga primero el modelo de TinyASR.",
       voiceKey: "Clave de OpenRouter", voiceKeySaved: "Guardada. Escribe otra para cambiarla", voiceForget: "Quitar la clave guardada",
       confirmVoiceForget: "¿Quitar la clave de OpenRouter guardada en el Mac?",
       voicePlain: "La clave se guarda en el Mac. Esta página no va cifrada (HTTP): guárdala desde el propio Mac o en una red de confianza.",
@@ -1807,7 +1815,8 @@
     openPalette();
   }, true);
 
-  // MARK: Voice dictation: the page records, the bridge asks OpenRouter, and the text is typed here
+  // MARK: Voice dictation: the page records, the bridge turns it into text (OpenRouter, or TinyASR on
+  // the Mac) and it is typed here
 
   const voiceRate = 16000;       // what speech models work with
   const voiceMaxSeconds = 180;   // as much as one message to the bridge may carry
@@ -1895,7 +1904,7 @@
 
   /// `done` gets the bridge's `transcript` message, or one with only `error`. A newer request, or
   /// `voiceWaiting = null`, drops an answer still on its way.
-  async function transcribe(blob, done) {
+  async function transcribe(blob, engine, done) {
     const request = ++voiceRequest;
     voiceWaiting = { request, done };
     const finish = (msg) => {
@@ -1907,7 +1916,8 @@
     try { wav = await toWAV(blob); } catch (e) { return finish({ error: `${t("voiceFailed")}: ${e.message}` }); }
     if (!wav) return finish({ error: t("voiceNothing") });
     if (!isOpen()) return finish({ error: t("voiceLost") });
-    if (voiceWaiting?.request === request) command({ type: "transcribe", request, wav: base64(wav) });
+    if (voiceWaiting?.request !== request) return;
+    command({ type: "transcribe", request, engine, wav: base64(wav), ...(engine === "local" ? { language: localLanguage() } : {}) });
   }
 
   function onTranscript(msg) {
@@ -1925,6 +1935,37 @@
     waiting?.done({ error: t("voiceLost") });
   }
 
+  // Engines. The Mac remembers the one chosen; one never stands in for the other.
+
+  const voiceEngine = () => catalog.voice?.onMac && catalog.voice.engine === "local" ? "local" : "openrouter";
+  /// TinyASR has to be told: the one saved, or the language of this page.
+  const localLanguage = () => catalog.voice?.localLanguage || lang;
+
+  /// What is missing to use it, or null. A download under way is waited for.
+  function engineProblem(engine) {
+    if (engine !== "local") return catalog.voice?.hasKey ? null : t("voiceNeedsKey");
+    return ["ready", "downloading"].includes(catalog.voice?.onMac?.state) ? null : t("voiceNeedsModel");
+  }
+
+  function fillEngines(select, chosen) {
+    const { onMac, hasKey } = catalog.voice || {};
+    const note = !onMac || onMac.state === "ready" ? "" : ` · ${onMac.state === "downloading" ? `${onMac.progress} %` : t("voiceToDownload")}`;
+    const labels = { openrouter: "OpenRouter" + (hasKey ? "" : ` · ${t("voiceNoKeyYet")}`), local: t("voiceLocalName") + note };
+    // In place: replacing the options would close a list that is open.
+    if (!select.options.length) select.append(...Object.keys(labels).map((value) => Object.assign(el("option"), { value })));
+    for (const o of select.options) if (o.textContent !== labels[o.value]) o.textContent = labels[o.value];
+    if (chosen) select.value = chosen;
+  }
+
+  /// Nothing is sent until "Done", so the engine can still be changed while speaking.
+  $("voice-bar-engine").onchange = () => {
+    const engine = $("voice-bar-engine").value;
+    catalog.voice.engine = engine;
+    command({ type: "voiceSet", engine });
+    if (engineProblem(engine) && engine === "local") command({ type: "voiceDownload" });
+    $("voice-done").focus();
+  };
+
   // Dictating into the open session.
 
   let dictatingTo = null;
@@ -1932,10 +1973,20 @@
   function showVoiceBar(state) {
     $("voice-bar").hidden = !state;
     if (!state) { dictatingTo = null; return; }
-    $("voice-state").textContent = t(state === "listening" ? "voiceListening" : "voiceWorking");
+    $("voice-state").textContent = state === "listening" ? t("voiceListening") : voiceWork();
+    const engines = $("voice-bar-engine");
+    fillEngines(engines, voiceEngine());
+    engines.hidden = !catalog.voice?.onMac;
+    engines.disabled = state !== "listening";
+    engines.options[0].disabled = !catalog.voice?.hasKey;  // a key is added in the settings
     $("voice-dot").dataset.state = state;
     $("voice-time").textContent = "";
     $("voice-done").hidden = state !== "listening";
+  }
+
+  function voiceWork() {
+    const { onMac } = catalog.voice || {};
+    return voiceEngine() === "local" && onMac.state === "downloading" ? t("voiceDownloading", { p: onMac.progress }) : t("voiceWorking");
   }
 
   function cancelDictation() {
@@ -1950,16 +2001,17 @@
     if (dictatingTo) return recording ? recording.stop() : undefined;
     if (!current || !isRunning(current)) return;
     if (!canRecord()) return openVoice();
-    if (!catalog.voice?.hasKey) return openVoice(t("voiceNeedsKey"));
+    const missing = engineProblem(voiceEngine());
+    if (missing) return openVoice(missing);
     const target = dictatingTo = current;
     showVoiceBar("listening");
     $("voice-done").focus();
     record((s) => { $("voice-time").textContent = clock(s); }, (blob, problem) => {
       if (!blob) { showVoiceBar(null); return showError(problem); }
       showVoiceBar("working");
-      transcribe(blob, (msg) => {
+      transcribe(blob, voiceEngine(), (msg) => {
         showVoiceBar(null);
-        if (msg.noKey) return openVoice(msg.error);
+        if (msg.noKey || msg.noModel) return openVoice(msg.error);
         if (msg.error) return showError(msg.error);
         typeDictated(msg.text, target);
       });
@@ -1995,14 +2047,10 @@
     $("voice-insecure").textContent = window.isSecureContext ? t("voiceNoRecorder")
       : t("voiceInsecure", { url: `http://localhost:${location.port || 80}` });
     $("voice-test-row").hidden = !mic;
-    $("voice-plain").hidden = window.isSecureContext;
     showVoiceTest(null);
-    const option = (value, label) => Object.assign(el("option", null, label), { value });
-    const names = new Intl.DisplayNames([lang], { type: "language" });
-    $("voice-language").replaceChildren(option("", t("voiceAuto")), ...voiceLanguages.map((l) => option(l, names.of(l))));
-    $("voice-language").value = catalog.voice?.language || "";
+    fillEngines($("voice-engine"), voiceEngine());
     fillModels([], catalog.voice?.model);
-    showSavedKey();
+    showEngine();
     $("voice-dialog").showModal();
     command({ type: "voice" });
   }
@@ -2012,11 +2060,35 @@
     $("voice-error").hidden = !text;
   }
 
-  function showSavedKey() {
-    const saved = !!catalog.voice?.hasKey;
-    $("voice-key").placeholder = saved ? t("voiceKeySaved") : "sk-or-…";
-    $("voice-forget").hidden = !saved;
+  /// The fields of the engine picked in the dialog, and only those.
+  function showEngine() {
+    const onMac = $("voice-engine").value === "local";
+    $("voice-engine-row").hidden = !catalog.voice?.onMac;
+    $("voice-help").textContent = t(onMac ? "voiceHelpLocal" : "voiceHelp");
+    $("voice-key-row").hidden = $("voice-model-row").hidden = onMac;
+    $("voice-plain").hidden = onMac || window.isSecureContext;
+    $("voice-onmac").hidden = !onMac;
+    const option = (value, label) => Object.assign(el("option", null, label), { value });
+    const names = new Intl.DisplayNames([lang], { type: "language" });
+    const codes = onMac ? catalog.voice.onMac.languages : voiceLanguages;
+    $("voice-language").replaceChildren(...(onMac ? [] : [option("", t("voiceAuto"))]), ...codes.map((l) => option(l, names.of(l))));
+    $("voice-language").value = onMac ? localLanguage() : catalog.voice?.language || "";
+    showVoiceSaved();
   }
+
+  /// What the Mac has: the key, and the TinyASR model.
+  function showVoiceSaved() {
+    const { hasKey, onMac } = catalog.voice || {};
+    $("voice-key").placeholder = hasKey ? t("voiceKeySaved") : "sk-or-…";
+    $("voice-forget").hidden = !hasKey || $("voice-engine").value === "local";
+    fillEngines($("voice-engine"));
+    $("voice-download").hidden = !["missing", "failed"].includes(onMac?.state);
+    $("voice-onmac-state").textContent = onMac?.state === "downloading" ? t("voiceDownloading", { p: onMac.progress })
+      : onMac?.state === "ready" ? t("voiceReady") : onMac?.state === "failed" ? `${t("voiceDownloadFailed")}: ${onMac.error}` : "";
+  }
+
+  $("voice-engine").onchange = () => { voiceProblem(); $("voice-result").hidden = true; showEngine(); };
+  $("voice-download").onclick = () => { voiceProblem(); command({ type: "voiceDownload" }); };
 
   function fillModels(models, chosen) {
     const list = chosen && !models.some((m) => m.id === chosen) ? [{ id: chosen, name: chosen }, ...models] : models;
@@ -2024,21 +2096,31 @@
     if (chosen) $("voice-model").value = chosen;
   }
 
+  /// Returns what is still missing to use it, or null.
   function saveVoice() {
-    const key = $("voice-key").value.trim();
+    const engine = $("voice-engine").value, language = $("voice-language").value;
+    const key = engine === "local" ? "" : $("voice-key").value.trim();
+    const changes = engine === "local" ? { engine, localLanguage: language } : { engine, model: $("voice-model").value, language };
     // Without a key typed the saved one stays.
-    command({ type: "voiceSet", model: $("voice-model").value, language: $("voice-language").value, ...(key ? { key } : {}) });
+    command({ type: "voiceSet", ...changes, ...(key ? { key } : {}) });
+    Object.assign(catalog.voice ||= {}, changes, key ? { hasKey: true } : {});
     $("voice-key").value = "";
-    return !!key || !!catalog.voice?.hasKey;
+    return engineProblem(engine);
   }
 
   function onVoice(msg) {
-    catalog.voice = { hasKey: msg.hasKey, model: msg.model, language: msg.language };
-    if (!$("voice-dialog").open) { if (msg.error) showError(msg.error); return; }
-    showSavedKey();
+    const { type, saved, error, models, modelsError, ...voice } = msg;
+    catalog.voice = voice;
+    if (dictatingTo) {
+      fillEngines($("voice-bar-engine"));
+      if (!recording) $("voice-state").textContent = voiceWork();
+    }
+    if (!$("voice-dialog").open) { if (error) showError(error); return; }
+    showVoiceSaved();
     // The list arrives after the dialog opened: a choice already made stays.
-    if (msg.models) fillModels(msg.models, $("voice-model").value);
-    if (msg.error) voiceProblem(msg.error);
+    if (models) fillModels(models, $("voice-model").value);
+    const problem = error || ($("voice-engine").value !== "local" && modelsError);
+    if (problem) voiceProblem(problem);
   }
 
   function showVoiceTest(state) {
@@ -2052,12 +2134,13 @@
     if (recording) return recording.stop();
     voiceProblem();
     $("voice-result").hidden = true;
-    if (!saveVoice()) return voiceProblem(t("voiceNeedsKey"));
+    const missing = saveVoice();
+    if (missing) return voiceProblem(missing);
     showVoiceTest("listening");
     record((s) => { $("voice-test-state").textContent = `${t("voiceListening")} ${clock(s)}`; }, (blob, problem) => {
       if (!blob) { showVoiceTest(null); return voiceProblem(problem); }
       showVoiceTest("working");
-      transcribe(blob, (msg) => {
+      transcribe(blob, voiceEngine(), (msg) => {
         showVoiceTest(null);
         if (msg.error) return voiceProblem(msg.error);
         $("voice-result").textContent = msg.text;

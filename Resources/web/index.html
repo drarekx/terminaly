@@ -142,6 +142,7 @@
       <span id="voice-dot" class="dot voice-dot"></span>
       <span id="voice-state" role="status"></span>
       <span id="voice-time" class="voice-time"></span>
+      <select id="voice-bar-engine" class="voice-engine" aria-label="Transcribe with" data-i18n-label="voiceEngine" data-i18n-title="voiceEngine" hidden></select>
       <span class="spacer"></span>
       <button id="voice-cancel" class="secondary" data-i18n="cancel">Cancel</button>
       <button id="voice-done" class="primary" data-i18n="voiceDone">Done</button>
@@ -205,12 +206,17 @@
 <dialog id="voice-dialog" class="dialog">
   <form id="voice-form" class="login-card wide" method="dialog">
     <h1 data-i18n="voiceTitle">Voice dictation</h1>
-    <p data-i18n="voiceHelp"></p>
-    <label class="field"><span data-i18n="voiceKey">OpenRouter key</span>
+    <p id="voice-help"></p>
+    <label id="voice-engine-row" class="field"><span data-i18n="voiceEngine">Transcribe with</span><select id="voice-engine"></select></label>
+    <div id="voice-onmac" class="voice-test">
+      <button type="button" id="voice-download" class="secondary" data-i18n="voiceDownload">Download Model (34 MB)</button>
+      <span id="voice-onmac-state" role="status"></span>
+    </div>
+    <label id="voice-key-row" class="field"><span data-i18n="voiceKey">OpenRouter key</span>
       <input id="voice-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-…"></label>
     <button type="button" id="voice-forget" class="link voice-forget" data-i18n="voiceForget" hidden>Remove the saved key</button>
     <p id="voice-plain" class="changes-note" data-i18n="voicePlain" hidden></p>
-    <label class="field"><span data-i18n="voiceModel">Model</span><select id="voice-model"></select></label>
+    <label id="voice-model-row" class="field"><span data-i18n="voiceModel">Model</span><select id="voice-model"></select></label>
     <label class="field"><span data-i18n="voiceLanguage">Language</span><select id="voice-language"></select></label>
     <p id="voice-insecure" class="voice-insecure" hidden></p>
     <div id="voice-test-row" class="voice-test">

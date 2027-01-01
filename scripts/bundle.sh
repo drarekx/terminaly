@@ -10,6 +10,16 @@ BUILD="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 FEED_URL="https://github.com/drarekx/terminaly/releases/latest/download/appcast.xml"
 SU_PUBLIC_KEY="W4VvjKE5SOTxfNFUIxGA+FJrAD24d4rZ0eWhgOm8X1Q="
 
+# Dictation without leaving the Mac: a Rust helper without dependencies (asr/), always optimized.
+CARGO="$(command -v cargo || echo "$HOME/.cargo/bin/cargo")"
+if [[ -x "$CARGO" ]]; then
+  CARGO_TARGET_DIR="$PWD/.build/asr" MACOSX_DEPLOYMENT_TARGET=14.0 "$CARGO" build --release --locked --manifest-path asr/Cargo.toml
+elif [[ "$CONFIG" == release ]]; then
+  echo "cargo not found: a release needs Rust for tly-asr (brew install rust)"; exit 1
+else
+  echo "cargo not found: building without tly-asr (no dictation with TinyASR)"
+fi
+
 swift build -c "$CONFIG"
 BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
 APP="build/Terminaly.app"
@@ -17,6 +27,11 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN_DIR/Terminaly" "$APP/Contents/MacOS/Terminaly"
 cp "$BIN_DIR/tly" "$APP/Contents/MacOS/tly"
+mkdir -p "$APP/Contents/Resources/licenses"
+if [[ -x "$CARGO" ]]; then
+  cp .build/asr/release/tly-asr "$APP/Contents/MacOS/tly-asr"
+  cp asr/vendor/tinyasr/LICENSE "$APP/Contents/Resources/licenses/TinyASR.txt"
+fi
 ditto "$BIN_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
@@ -50,5 +65,6 @@ PLIST
 # Ad-hoc signature (no Developer ID). Sparkle accepts identity changes when the EdDSA key matches.
 codesign --force --deep --sign - "$APP/Contents/Frameworks/Sparkle.framework"
 codesign --force --sign - "$APP/Contents/MacOS/tly"
+[[ ! -e "$APP/Contents/MacOS/tly-asr" ]] || codesign --force --sign - "$APP/Contents/MacOS/tly-asr"
 codesign --force --sign - "$APP"
 echo "Built $APP $VERSION ($BUILD)"
