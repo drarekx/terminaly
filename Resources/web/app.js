@@ -29,7 +29,12 @@
       machineUnreachable: "Cannot connect to {name} ({origin}). Check that it is on and on the same network or VPN, and that its Settings → Web → Other machines allows {here}. Still trying.",
       badToken: "That token or password is not valid.", reconnecting: "Reconnecting…",
       starting: "Starting", working: "Working", idle: "Ready", needsInput: "Needs input", paused: "Paused", exited: "Exited",
-      stopped: "Stopped", shell: "Shell", workspace: "Workspace", allWorkspaces: "All workspaces",
+      stopped: "Stopped", shell: "Shell", workspace: "Workspace", allWorkspaces: "All workspaces", workspaces: "Workspaces",
+      newWorkspace: "New workspace", workspaceName: "Name", workspaceIcon: "Icon", workspaceColor: "Color", create: "Create",
+      moveToWorkspace: "Move to workspace", otherFolders: "Other folders", nNeedInput: "{n} need input",
+      emptyWorkspace: "No projects in this workspace. Add one with the + button above, or move one here from its … menu.",
+      oneProject: "1 project", nProjects: "{n} projects", nRunning: "{n} running",
+      blue: "Blue", purple: "Purple", pink: "Pink", red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", gray: "Gray",
       stoppedBar: "This session is stopped", startFresh: "Start Fresh", resumeConversation: "Resume Conversation",
       start: "Start", newSession: "New session", newIn: "New session in", startFailed: "Could not start the session",
       stoppedEmpty: "Start it again to keep working.",
@@ -50,6 +55,7 @@
       confirmRestartHost: "Restart the session service? It loads the new version after an update. Running sessions that will be stopped: {n}. Agents with a saved conversation are resumed afterwards; the rest stay stopped.",
       restartingHost: "Restarting the session service…", restartFailed: "The session service could not be restarted",
       confirmStop: "Stop “{title}”? It is working or waiting for your answer. A saved conversation can be resumed later.",
+      sidebarWidth: "List width", sidebarWidthHelp: "Drag to change the width of the list. Double-click to restore it.",
       resizedBar: "Sized for another screen", fitHere: "Fit Here",
       resourcesNote: "Pausing stops all CPU use and keeps the session as it is; its memory stays allocated. To free memory, stop the session: Claude conversations can be resumed later.",
       dismiss: "Dismiss",
@@ -127,7 +133,12 @@
       machineUnreachable: "No se puede conectar con {name} ({origin}). Comprueba que está encendida y en la misma red o VPN, y que en sus Ajustes → Web → Otras máquinas está permitida {here}. Se sigue intentando.",
       badToken: "El token o la contraseña no son válidos.", reconnecting: "Reconectando…",
       starting: "Arrancando", working: "Trabajando", idle: "Listo", needsInput: "Pide respuesta", paused: "En pausa", exited: "Terminado",
-      stopped: "Detenida", shell: "Shell", workspace: "Espacio de trabajo", allWorkspaces: "Todos los espacios",
+      stopped: "Detenida", shell: "Shell", workspace: "Espacio de trabajo", allWorkspaces: "Todos los espacios", workspaces: "Espacios de trabajo",
+      newWorkspace: "Nuevo espacio", workspaceName: "Nombre", workspaceIcon: "Icono", workspaceColor: "Color", create: "Crear",
+      moveToWorkspace: "Mover al espacio", otherFolders: "Otras carpetas", nNeedInput: "{n} piden respuesta",
+      emptyWorkspace: "No hay proyectos en este espacio. Añade uno con el botón + de arriba o trae uno desde su menú «…».",
+      oneProject: "1 proyecto", nProjects: "{n} proyectos", nRunning: "{n} en marcha",
+      blue: "Azul", purple: "Morado", pink: "Rosa", red: "Rojo", orange: "Naranja", yellow: "Amarillo", green: "Verde", gray: "Gris",
       stoppedBar: "Esta sesión está detenida", startFresh: "Empezar de cero", resumeConversation: "Reanudar conversación",
       start: "Iniciar", newSession: "Nueva sesión", newIn: "Nueva sesión en", startFailed: "No se ha podido iniciar la sesión",
       stoppedEmpty: "Iníciala de nuevo para seguir trabajando.",
@@ -148,6 +159,7 @@
       confirmRestartHost: "¿Reiniciar el servicio de sesiones? Carga la versión nueva tras una actualización. Sesiones en marcha que se detendrán: {n}. Los agentes con conversación guardada se reanudan después; el resto queda detenido.",
       restartingHost: "Reiniciando el servicio de sesiones…", restartFailed: "No se pudo reiniciar el servicio de sesiones",
       confirmStop: "¿Detener «{title}»? Está trabajando o esperando tu respuesta. Si tiene conversación guardada, se puede reanudar después.",
+      sidebarWidth: "Ancho de la lista", sidebarWidthHelp: "Arrastra para cambiar el ancho de la lista. Doble clic para restaurarlo.",
       resizedBar: "Ajustado a otra pantalla", fitHere: "Ajustar aquí",
       resourcesNote: "Pausar detiene todo el uso de CPU y deja la sesión tal cual; la memoria sigue ocupada. Para liberarla, detén la sesión: las conversaciones de Claude se pueden reanudar después.",
       dismiss: "Descartar",
@@ -412,6 +424,59 @@
     }, 60);
   }
   new ResizeObserver(refit).observe($("terminal-card"));
+
+  // MARK: List width (of this browser, the same for every machine)
+
+  const sidebarDefault = 260, sidebarMin = 200;
+  // The terminal keeps at least 360 px; a narrower window shrinks the list but not the width kept.
+  const sidebarMax = () => Math.max(sidebarMin, Math.min(600, innerWidth - 360));
+  let sidebarWidth = Number(browserStore.get("sidebarWidth")) || sidebarDefault;
+  const shownSidebarWidth = () => Math.round(Math.min(sidebarMax(), Math.max(sidebarMin, sidebarWidth)));
+  const resizer = $("sidebar-resizer");
+  function applySidebarWidth() {
+    const width = shownSidebarWidth();
+    $("app").style.setProperty("--sidebar-width", `${width}px`);
+    resizer.setAttribute("aria-valuemin", sidebarMin);
+    resizer.setAttribute("aria-valuemax", sidebarMax());
+    resizer.setAttribute("aria-valuenow", width);
+  }
+  function setSidebarWidth(width) {
+    sidebarWidth = width;
+    applySidebarWidth();
+    sidebarWidth = shownSidebarWidth();
+  }
+  const keepSidebarWidth = () => browserStore.set("sidebarWidth", sidebarWidth === sidebarDefault ? null : String(sidebarWidth));
+  let resizing = null;
+  resizer.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();  // keeps the focus in the terminal
+    resizing = { x: e.clientX, width: shownSidebarWidth(), moved: false };
+    resizer.setPointerCapture(e.pointerId);
+    resizer.classList.add("dragging");
+    document.body.classList.add("resizing");
+  });
+  resizer.addEventListener("pointermove", (e) => {
+    if (!resizing || (!resizing.moved && e.clientX === resizing.x)) return;
+    resizing.moved = true;
+    setSidebarWidth(resizing.width + e.clientX - resizing.x);
+  });
+  resizer.addEventListener("lostpointercapture", () => {
+    if (resizing?.moved) keepSidebarWidth();
+    resizing = null;
+    resizer.classList.remove("dragging");
+    document.body.classList.remove("resizing");
+  });
+  resizer.addEventListener("dblclick", () => { setSidebarWidth(sidebarDefault); keepSidebarWidth(); });
+  resizer.addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    setSidebarWidth(shownSidebarWidth() + step);
+    keepSidebarWidth();
+  });
+  addEventListener("resize", applySidebarWidth);
+  applySidebarWidth();
+
   // Coming back to this window is using it, as activating the Mac app is.
   addEventListener("focus", reclaimSize);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && document.hasFocus()) reclaimSize(); });
@@ -531,6 +596,15 @@
           $("project-error").hidden = false;
         } else {
           $("project-dialog").close();
+        }
+        break;
+      case "workspaceAdded":
+        if (msg.error) {
+          $("workspace-error").textContent = msg.error;
+          $("workspace-error").hidden = false;
+        } else {
+          $("workspace-dialog").close();
+          showWorkspace(msg.id);
         }
         break;
       case "failed":
@@ -783,17 +857,168 @@
   const stopIcon = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.6" fill="currentColor"/></svg>';
   const playIcon = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.4-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5z" fill="currentColor"/></svg>';
 
-  function renderWorkspaces() {
-    const sel = $("workspace");
-    const opts = [["", t("allWorkspaces")], ...catalog.workspaces.map((w) => [w.id, w.name])];
-    if (loaded && workspace && !catalog.workspaces.some((w) => w.id === workspace)) workspace = "";
-    sel.replaceChildren(...opts.map(([v, label]) => { const o = el("option", null, label); o.value = v; return o; }));
-    sel.value = workspace;
-    sel.parentElement.hidden = catalog.workspaces.length < 2;
+  // MARK: Workspaces
+
+  // `FolderColor` in the app (UI/Theme.swift).
+  const spaceColors = {
+    blue: [59, 130, 246], purple: [139, 92, 246], pink: [236, 72, 153], red: [239, 68, 68],
+    orange: [249, 115, 22], yellow: [234, 179, 8], green: [34, 197, 94], gray: [142, 142, 147],
+  };
+  // The app names its icons as SF Symbols, which may not be served on a web page: these are drawn for it.
+  // Same names and order as `Workspace.symbols`.
+  const stroke = (d) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const solid = (d) => `<path d="${d}" fill="currentColor" fill-rule="evenodd"/>`;
+  const spaceSymbols = {
+    "square.stack.3d.up.fill": solid("M8 1.8 14.2 5 8 8.2 1.8 5z") + stroke("M2.2 8.2 8 11.2l5.8-3M2.2 11.2 8 14.2l5.8-3"),
+    "briefcase.fill": solid("M2.8 5h10.4c.7 0 1.3.6 1.3 1.3v5.9c0 .7-.6 1.3-1.3 1.3H2.8c-.7 0-1.3-.6-1.3-1.3V6.300c0-.7.6-1.300 1.300-1.300z") + stroke("M5.800 4.600V3.200c0-.4.3-.7.7-.7h3c.4 0 .7.3.7.7v1.400"),
+    "house.fill": solid("M8 1.800 14.600 7.600h-1.700v5.200c0 .6-.4 1-1 1H9.600V10H6.400v3.800H4.100c-.6 0-1-.4-1-1V7.600H1.400z"),
+    "hammer.fill": solid("M4.200 2.200h5.600c1.700 0 3 1 3.700 2.800l-2.300-.6v1.800H4.200z") + solid("M6.400 7h2.600v6.400c0 .4-.3.8-.8.8h-1c-.5 0-.8-.4-.8-.8z"),
+    "flask.fill": solid("M5.400 1.600h5.200v1.500h-.7v3.300l3.500 6c.5 1-.1 2-1.200 2H3.800c-1.100 0-1.700-1-1.200-2l3.500-6V3.100h-.7z"),
+    "graduationcap.fill": solid("M8 2.600 15.400 6 8 9.400.6 6z") + solid("M3.800 8.700 8 10.700l4.200-2v2.700c-1 1.100-2.500 1.700-4.200 1.700s-3.200-.6-4.200-1.700z") + stroke("M14.400 6.600v4"),
+    "gamecontroller.fill": solid("M4.600 4h6.800c2.200 0 3.600 2.800 3.600 6.200 0 1.900-1.900 2.500-3.100 1.200L10.700 10H5.300l-1.200 1.400C2.900 12.700 1 12.100 1 10.200 1 6.800 2.400 4 4.600 4zm.1 1.700v1H3.700v1.200h1v1h1.200v-1h1V6.700h-1v-1zm6.200.9a.9.9 0 1 0 0 1.800.9.9 0 0 0 0-1.800z"),
+    "paintbrush.fill": solid("M13.900 1.800c.6.600.4 1.400-.1 2L8.700 9.700 6.400 7.400l5.700-5.300c.6-.6 1.300-.8 1.800-.3z") + solid("M5.500 8.300 7.800 10.600c.2 2.300-2.200 4-6 3.300 1.300-.8 1.200-1.700 1.400-3 .2-1.400 1.100-2.400 2.300-2.600z"),
+    "leaf.fill": solid("M13.900 2c.6 5.800-1 10.600-5.700 10.800-1.100 0-2.100-.3-2.900-.9L3.700 14l-1.200-.9L9 6.500C6.700 7.400 4.900 8.700 3.600 10.300 2.300 5.200 7 3.600 13.900 2z"),
+    "bolt.fill": solid("M9.800 1.200 3 9.200h4.200l-1.100 5.600L13 6.700H8.700z"),
+    "star.fill": solid("m8 1.400 2 4.300 4.700.6-3.500 3.200.9 4.700L8 11.900l-4.100 2.300.9-4.700L1.300 6.300 6 5.700z"),
+    "heart.fill": solid("M8 14 2.600 8.700C.4 6.400 1.600 2.700 4.600 2.700c1.500 0 2.700.8 3.400 2 .7-1.200 1.900-2 3.400-2 3 0 4.200 3.700 2 6z"),
+    "globe": stroke("M8 1.900a6.100 6.100 0 1 0 0 12.200A6.100 6.100 0 0 0 8 1.900zM2 8h12M8 1.900c-3.400 3.400-3.400 8.800 0 12.200 3.400-3.400 3.400-8.800 0-12.200z"),
+    "server.rack": solid("M3 2h10c.6 0 1 .4 1 1v2.200c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1V3c0-.6.4-1 1-1zm1.200 1.400v1.400h1.400V3.400zM3 7.300h10c.6 0 1 .4 1 1v4.700c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1V8.300c0-.6.4-1 1-1zm1.200 1.500v1.400h1.400V8.800zm0 2.500v1.400h1.400v-1.400z"),
+    "cpu": solid("M4.500 3.500h7c.6 0 1 .4 1 1v7c0 .6-.4 1-1 1h-7c-.6 0-1-.4-1-1v-7c0-.6.4-1 1-1zM6 6v4h4V6z") + stroke("M6 1.500v1.500M10 1.500v1.500M6 13v1.500M10 13v1.500M1.500 6H3M1.500 10H3M13 6h1.500M13 10h1.500"),
+    "book.fill": solid("M7.400 4.100C5.700 3 3.700 2.700 1.400 3v9.600c2.300-.3 4.300 0 6 1.100zM8.600 4.100c1.700-1.100 3.700-1.400 6-1.100v9.600c-2.300-.3-4.300 0-6 1.100z"),
+  };
+  const spaceIcon = (symbol) =>
+    `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">${spaceSymbols[symbol] || spaceSymbols["square.stack.3d.up.fill"]}</svg>`;
+  const allSpacesIcon = `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">${solid("M3 2h3.200c.6 0 1 .4 1 1v3.200c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1V3c0-.6.4-1 1-1zM9.800 2H13c.6 0 1 .4 1 1v3.200c0 .6-.4 1-1 1H9.800c-.6 0-1-.4-1-1V3c0-.6.4-1 1-1zM3 8.800h3.200c.6 0 1 .4 1 1V13c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1V9.800c0-.6.4-1 1-1zM9.800 8.800H13c.6 0 1 .4 1 1V13c0 .6-.4 1-1 1H9.800c-.6 0-1-.4-1-1V9.800c0-.6.4-1 1-1z")}</svg>`;
+  const rgbOf = (color) => spaceColors[color] || spaceColors.blue;
+  const tinted = (node, color) => { node.style.setProperty("--space", `rgb(${rgbOf(color)})`); return node; };
+
+  /// The workspace on screen: the chosen one or, when there is only one, that one.
+  const shownSpace = () => catalog.workspaces.find((w) => w.id === workspace)
+    || (catalog.workspaces.length === 1 ? catalog.workspaces[0] : null);
+
+  function showWorkspace(id) {
+    workspace = id;
+    store.set("workspace", workspace || null);
+    render();
+    $("sessions").scrollTop = 0;
   }
+
+  /// As in the app: the chosen workspace tints the sidebar (20 % over graphite) and is the accent.
+  function paintSpace(space) {
+    const root = document.documentElement.style;
+    if (!space) { root.removeProperty("--sidebar"); root.removeProperty("--accent"); return; }
+    const c = rgbOf(space.color);
+    root.setProperty("--sidebar", `rgb(${[18, 18, 22].map((base, i) => Math.round(base + (c[i] - base) * 0.2))})`);
+    root.setProperty("--accent", `rgb(${c})`);
+  }
+
+  function spaceDot(space, waiting) {
+    const on = space ? shownSpace()?.id === space.id : !shownSpace();
+    const name = space ? space.name : t("allWorkspaces");
+    const b = el("button", "space-dot");
+    b.type = "button";
+    b.innerHTML = space ? spaceIcon(space.symbol) : allSpacesIcon;
+    if (space) tinted(b, space.color);
+    b.dataset.space = space ? space.id : "";
+    b.setAttribute("aria-pressed", String(on));
+    b.title = waiting ? `${name} — ${t("nNeedInput", { n: waiting })}` : name;
+    b.setAttribute("aria-label", b.title);
+    if (waiting) b.append(el("span", "space-badge", String(waiting)));
+    b.onclick = () => showWorkspace(space ? space.id : "");
+    return b;
+  }
+
+  function renderWorkspaces(groups) {
+    if (loaded && workspace && !catalog.workspaces.some((w) => w.id === workspace)) workspace = "";
+    const space = shownSpace();
+    const many = catalog.workspaces.length > 1;
+    paintSpace(space);
+
+    const inside = groups.filter((g) => !many || !space || g.spaceID === space.id);
+    const projects = inside.filter((g) => g.id).length;
+    const running = inside.reduce((n, g) => n + g.items.filter((v) => v.running).length, 0);
+    const badge = $("space-badge");
+    badge.innerHTML = space ? spaceIcon(space.symbol) : allSpacesIcon;
+    if (space) tinted(badge, space.color); else badge.style.removeProperty("--space");
+    $("space-name").textContent = space ? space.name : t("allWorkspaces");
+    $("space-count").textContent = [projects === 1 ? t("oneProject") : t("nProjects", { n: projects }),
+      running && t("nRunning", { n: running })].filter(Boolean).join(" · ");
+    $("space-title").hidden = !catalog.workspaces.length;
+
+    // Redrawn on every status change: keep the scroll and the keyboard focus.
+    const dots = $("space-dots");
+    const scroll = dots.scrollLeft;
+    const focused = dots.contains(document.activeElement) ? document.activeElement.dataset.space : null;
+    const waiting = (id) => groups.filter((g) => g.spaceID === id)
+      .reduce((n, g) => n + g.items.filter((v) => v.running && v.status === "needsInput").length, 0);
+    dots.replaceChildren(...(many ? [spaceDot(null, 0)] : []), ...catalog.workspaces.map((w) => spaceDot(w, waiting(w.id))));
+    dots.scrollLeft = scroll;
+    if (focused !== null) [...dots.children].find((d) => d.dataset.space === focused)?.focus({ preventScroll: true });
+    if (dots.dataset.shown !== String(space?.id)) {
+      dots.dataset.shown = String(space?.id);
+      dots.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    $("add-workspace").hidden = !catalog.spaces;
+    $("spaces").hidden = !many && !catalog.spaces;
+  }
+
+  function moveProject(projectID, workspaceID) {
+    const p = catalog.projects.find((x) => x.id === projectID);
+    if (!p || p.workspaceID === workspaceID) return;
+    command({ type: "moveProject", id: projectID, workspaceID });
+  }
+
+  let newSpace = { symbol: "", color: "" };
+
+  function drawSpaceForm() {
+    const pick = (box, names, key, fill) => {
+      $(box).replaceChildren(...names.map((name) => {
+        const b = el("button", "space-dot");
+        b.type = "button";
+        fill(b, name);
+        b.setAttribute("aria-pressed", String(newSpace[key] === name));
+        b.onclick = () => {
+          newSpace[key] = name;
+          drawSpaceForm();
+          $(box).querySelector('[aria-pressed="true"]').focus();
+        };
+        return b;
+      }));
+    };
+    pick("workspace-symbols", Object.keys(spaceSymbols), "symbol", (b, name) => {
+      b.innerHTML = spaceIcon(name);
+      tinted(b, newSpace.color);
+      b.setAttribute("aria-label", name.replace(/\.fill$/, "").replaceAll(".", " "));
+    });
+    pick("workspace-colors", Object.keys(spaceColors), "color", (b, name) => {
+      b.classList.add("swatch");
+      tinted(b, name);
+      b.title = t(name);
+      b.setAttribute("aria-label", t(name));
+    });
+  }
+
+  $("add-workspace").onclick = () => {
+    // The next ones in the lists, as the app does.
+    const n = catalog.workspaces.length;
+    const next = (names) => names[n % names.length];
+    newSpace = { symbol: next(Object.keys(spaceSymbols)), color: next(Object.keys(spaceColors)) };
+    $("workspace-form").reset();
+    $("workspace-error").hidden = true;
+    drawSpaceForm();
+    $("workspace-dialog").showModal();
+    $("workspace-new-name").focus();
+  };
+  $("workspace-cancel").onclick = () => $("workspace-dialog").close();
+  $("workspace-form").onsubmit = (ev) => {
+    ev.preventDefault();
+    $("workspace-error").hidden = true;
+    command({ type: "addWorkspace", name: $("workspace-new-name").value.trim(), ...newSpace });
+  };
 
   // MARK: Reordering projects
 
+  // Within its workspace; dropped on a workspace's icon, it moves there.
   // Mouse: drag the name. Touch: hold it, then drag (a plain drag scrolls the list).
   function armReorder(head, toggle, key) {
     toggle.addEventListener("pointerdown", (ev) => {
@@ -805,9 +1030,9 @@
         const line = el("div", "drop-line");
         $("sessions").append(line);
         head.classList.add("dragging");
-        drag = { head, key, line, index: -1 };
+        drag = { head, key, line, index: -1, target: null };
         if (touch && navigator.vibrate) navigator.vibrate(10);
-        dragTo(ev.clientY);
+        dragTo(ev.clientX, ev.clientY);
       };
       const cleanup = () => {
         clearTimeout(timer);
@@ -822,7 +1047,7 @@
           if (touch) { cleanup(); return; }
           start();
         }
-        dragTo(e.clientY);
+        dragTo(e.clientX, e.clientY);
       };
       const end = (e) => {
         if (e.pointerId !== ev.pointerId) return;
@@ -836,30 +1061,47 @@
     });
   }
 
-  function dragTo(y) {
+  function dragTo(x, y) {
     const list = $("sessions");
     const box = list.getBoundingClientRect();
+    const dot = catalog.spaces && !drag.key.startsWith("cwd:")
+      ? document.elementFromPoint(x, y)?.closest('#space-dots .space-dot:not([data-space=""])') : null;
+    if (dot !== drag.target) {
+      drag.target?.classList.remove("drop");
+      dot?.classList.add("drop");
+      drag.target = dot;
+    }
+    drag.line.hidden = !!dot;
+    if (dot) return;
+    if (y > box.bottom + 8) { drag.index = -1; drag.line.hidden = true; return; }
     if (y < box.top + 40) list.scrollTop -= 14;
     else if (y > box.bottom - 40) list.scrollTop += 14;
-    const others = [...list.querySelectorAll(".group")].filter((h) => h !== drag.head);
+    const mates = [...list.querySelectorAll(".group")].filter((h) => h.dataset.space === drag.head.dataset.space);
+    const others = mates.filter((h) => h !== drag.head);
     const mid = (h) => { const r = h.getBoundingClientRect(); return r.top + r.height / 2; };
     drag.index = others.filter((h) => mid(h) < y).length;
-    const last = drag.line.previousElementSibling;
+    // After the last one: where its section ends.
+    let last = mates[mates.length - 1];
+    while (last.nextElementSibling && !last.nextElementSibling.matches(".space-head, .drop-line")) last = last.nextElementSibling;
     const top = drag.index < others.length ? others[drag.index].offsetTop : last.offsetTop + last.offsetHeight;
     drag.line.style.top = `${top}px`;
   }
 
   function endDrag(commit) {
-    const { head, key, line, index } = drag;
-    const shown = [...$("sessions").querySelectorAll(".group")].map((h) => h.dataset.key);
+    const { head, key, line, index, target } = drag;
+    const shown = [...$("sessions").querySelectorAll(".group")]
+      .filter((h) => h.dataset.space === head.dataset.space).map((h) => h.dataset.key);
     line.remove();
+    target?.classList.remove("drop");
     head.classList.remove("dragging");
     drag = null;
     dragEndedAt = Date.now();
-    if (commit && index >= 0) {
+    if (commit && target) {
+      moveProject(key, target.dataset.space);
+    } else if (commit && index >= 0) {
       const moved = shown.filter((k) => k !== key);
       moved.splice(index, 0, key);
-      // Projects hidden by the workspace filter keep their places.
+      // Projects of other workspaces keep their places.
       const visible = new Set(shown);
       let i = 0;
       projectOrder = allGroupKeys.map((k) => (visible.has(k) ? moved[i++] : k));
@@ -878,7 +1120,6 @@
   function render() {
     // Redrawing would take the dragged header from under the finger.
     if (drag) { renderPending = true; return; }
-    renderWorkspaces();
     if ($("ideas-dialog").open) drawIdeas();
     const list = $("sessions");
     list.replaceChildren();
@@ -901,43 +1142,45 @@
     }
     const groupOf = new Map(groups.map((g) => [groupKey(g), g]));
     allGroupKeys = byProjectOrder([...groupOf.keys()]);
-    groups = allGroupKeys.map((k) => groupOf.get(k))
-      .filter((g) => !workspace || (g.id && g.workspaceID === workspace));
+    groups = allGroupKeys.map((k) => groupOf.get(k));
+    // As the app does on load: a project of no known workspace belongs to the first one.
+    const spaceIDs = new Set(catalog.workspaces.map((w) => w.id));
+    for (const g of groups) g.spaceID = !g.id ? "" : spaceIDs.has(g.workspaceID) ? g.workspaceID : catalog.workspaces[0]?.id || "";
+    renderWorkspaces(groups);
+    // All of them: one section per workspace, and the folders that are not a project at the end.
+    const sections = !workspace && catalog.workspaces.length > 1;
+    if (sections) {
+      groups = [...catalog.workspaces.map((w) => w.id), ""].flatMap((id) => groups.filter((g) => g.spaceID === id));
+    } else if (workspace) {
+      groups = groups.filter((g) => g.spaceID === workspace);
+    }
 
     $("add-project").hidden = !catalog.manage;
     if (groups.length === 0) {
-      list.append(el("p", "none", loaded ? t("noSessions")
+      list.append(el("p", "none", loaded ? t(workspace && catalog.spaces ? "emptyWorkspace" : "noSessions")
         : t(unreachable ? "machineUnreachable" : "machineConnecting", { name: machineName(machine), origin: machine, here: home })));
     }
+    let section = null;
     for (const g of groups) {
+      if (sections && g.spaceID !== section) {
+        section = g.spaceID;
+        list.append(spaceHead(catalog.workspaces.find((w) => w.id === section), groups.filter((o) => o.spaceID === section)));
+      }
+      if (sections && collapsed.has(`ws:${g.spaceID}`)) continue;
       const key = groupKey(g);
       const folded = collapsed.has(key);
       const head = el("div", "group");
       head.dataset.key = key;
+      head.dataset.space = g.spaceID;
       const toggle = el("button", "group-toggle");
       toggle.setAttribute("aria-expanded", String(!folded));
       toggle.title = folded ? t("expand") : t("collapse");
       toggle.innerHTML = chevronIcon;
       toggle.append(el("span", "group-name", g.name));
-      if (folded) {
-        // Folded: still show how many are running and whether one is waiting for you.
-        const running = g.items.filter((v) => v.running);
-        if (running.length) {
-          const count = el("span", "group-count");
-          if (running.some((v) => v.status === "needsInput")) {
-            const d = el("span", "dot");
-            d.dataset.status = "needsInput";
-            count.append(d);
-          }
-          count.append(String(running.length));
-          toggle.append(count);
-        }
-      }
+      if (folded) addRunningCount(toggle, g.items);
       toggle.onclick = () => {
         if (Date.now() - dragEndedAt < 400) return;  // the end of a drag, not a click
-        if (folded) collapsed.delete(key); else collapsed.add(key);
-        store.set("collapsed", JSON.stringify([...collapsed]));
-        render();
+        toggleFold(key);
       };
       head.append(toggle);
       armReorder(head, toggle, key);
@@ -977,6 +1220,9 @@
           { label: t("ideas"), run: () => openIdeas(g) },
           { label: t("crons"), run: () => openCrons(g) },
           ...(catalog.sbx ? [{ label: t("sandboxes"), run: () => openSandboxes(g) }] : []),
+          ...(catalog.spaces && catalog.workspaces.length > 1 ? ["-", { note: t("moveToWorkspace") }] : []),
+          ...(catalog.spaces ? catalog.workspaces.filter((w) => w.id !== g.spaceID) : [])
+            .map((w) => ({ label: w.name, space: w, run: () => moveProject(g.id, w.id) })),
         ];
         // A button too: a touch screen has no right click.
         const more = el("button", "icon-btn");
@@ -1027,6 +1273,45 @@
     }
     document.title = v ? `${v.title} — Terminaly` : "Terminaly";
     renderUsage();
+  }
+
+  function toggleFold(key) {
+    if (!collapsed.delete(key)) collapsed.add(key);
+    store.set("collapsed", JSON.stringify([...collapsed]));
+    render();
+  }
+
+  /// Folded: still show how many are running and whether one is waiting for you.
+  function addRunningCount(toggle, items) {
+    const running = items.filter((v) => v.running);
+    if (!running.length) return;
+    const count = el("span", "group-count");
+    if (running.some((v) => v.status === "needsInput")) {
+      const d = el("span", "dot");
+      d.dataset.status = "needsInput";
+      count.append(d);
+    }
+    count.append(String(running.length));
+    toggle.append(count);
+  }
+
+  /// Heading of a workspace when all are listed; none for the folders that are not a project.
+  function spaceHead(space, groups) {
+    const key = `ws:${space ? space.id : ""}`;
+    const folded = collapsed.has(key);
+    const head = el("button", "space-head");
+    head.setAttribute("aria-expanded", String(!folded));
+    head.title = folded ? t("expand") : t("collapse");
+    if (space) {
+      const badge = tinted(el("span", "space-icon"), space.color);
+      badge.innerHTML = spaceIcon(space.symbol);
+      head.append(badge);
+    }
+    head.append(el("span", "group-name", space ? space.name : t("otherFolders")));
+    if (folded) addRunningCount(head, groups.flatMap((g) => g.items));
+    head.insertAdjacentHTML("beforeend", chevronIcon);
+    head.onclick = () => toggleFold(key);
+    return head;
   }
 
   function row(v, workers = [], isWorker = false) {
@@ -1161,6 +1446,11 @@
         b.setAttribute("role", "menuitemcheckbox");
         b.setAttribute("aria-checked", String(item.checked));
         b.prepend(el("span", "check", item.checked ? "✓" : ""));
+      }
+      if (item.space) {
+        const badge = tinted(el("span", "space-icon"), item.space.color);
+        badge.innerHTML = spaceIcon(item.space.symbol);
+        b.prepend(badge);
       }
       if (item.detail) b.append(el("span", "cmd", item.detail));
       // `keep`: the item changes something inside the menu, which redraws itself.
@@ -1775,7 +2065,9 @@
       workspace = g.id ? g.workspaceID : "";
       store.set("workspace", workspace || null);
     }
-    if (collapsed.delete(key)) store.set("collapsed", JSON.stringify([...collapsed]));
+    // In the list of all, its section may be folded too.
+    const unfolded = [key, `ws:${g.workspaceID || ""}`].filter((k) => collapsed.delete(k));
+    if (unfolded.length) store.set("collapsed", JSON.stringify([...collapsed]));
     if (row.session) { select(row.session.id); focusTerminal(); return; }
     // On a phone the list is behind the open session.
     if (getComputedStyle($("sidebar")).display === "none") select(null); else render();
@@ -2313,6 +2605,7 @@
   $("toast-close").onclick = hideError;
 
   function showLogin(error) {
+    paintSpace(null);
     $("app").hidden = true;
     $("login").hidden = false;
     $("login-error").hidden = !error;
@@ -2485,11 +2778,6 @@
     $(id).onclick = (ev) => { ev.stopPropagation(); openMachineMenu($(id)); };
   }
 
-  $("workspace").onchange = (ev) => {
-    workspace = ev.target.value;
-    store.set("workspace", workspace || null);
-    render();
-  };
   $("back").onclick = () => select(null);
   // Focusing the terminal pops the on-screen keyboard over the agent's last lines on phones.
   $("allow").onclick = () => { sendInput(encoder.encode("\r")); focusTerminal(); };

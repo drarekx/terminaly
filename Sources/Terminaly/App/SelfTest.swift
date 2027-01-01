@@ -895,9 +895,30 @@ enum SelfTest {
         let placed = p?.name == "From the web" && p?.path == folder && p?.workspaceID == store.workspaces.first?.id
         let once = store.projects.count == before + 1
         let cleared = await waitUntil(2) { !FileManager.default.fileExists(atPath: WebChanges.url.path) }
-        if let p { store.removeProject(p) }
-        print("9e web changes: applied=\(applied) placed=\(placed) once=\(once) cleared=\(cleared)")
-        return applied && placed && once && cleared
+
+        // A workspace created on the page, with a new project in it and another moved there. This window
+        // stays where it was; an unknown color or symbol gets one of the app's.
+        let selected = store.selectedWorkspaceID
+        let space = WebChanges.NewWorkspace(name: "Web space", symbol: "leaf.fill", color: "green")
+        let odd = WebChanges.NewWorkspace(name: "Odd", symbol: "nope", color: "nope")
+        let inside = WebChanges.NewProject(path: folder + "/inside", workspaceID: space.id)
+        WebChanges.update {
+            $0.workspaces = [space, odd]
+            $0.projects = [inside]
+            $0.moves = [WebChanges.Move(projectID: added.id, workspaceID: space.id),
+                        WebChanges.Move(projectID: added.id, workspaceID: UUID())]
+        }
+        let created = await waitUntil(3) { store.workspaces.contains { $0.id == space.id } && store.project(inside.id) != nil }
+        let made = store.workspaces.first { $0.id == space.id }
+        let styled = made?.name == "Web space" && made?.symbol == "leaf.fill" && made?.color == .green
+            && store.workspaces.first { $0.id == odd.id }.map { Workspace.symbols.contains($0.symbol) } == true
+        let moved = store.project(added.id)?.workspaceID == space.id && store.project(inside.id)?.workspaceID == space.id
+        let stayed = store.selectedWorkspaceID == selected && store.renamingWorkspaceID == nil
+        let emptied = await waitUntil(2) { !FileManager.default.fileExists(atPath: WebChanges.url.path) }
+        for id in [added.id, inside.id] { if let p = store.project(id) { store.removeProject(p) } }
+        for id in [space.id, odd.id] { store.deleteWorkspace(id) }
+        print("9e web changes: applied=\(applied) placed=\(placed) once=\(once) cleared=\(cleared) workspace=\(created) styled=\(styled) moved=\(moved) stayed=\(stayed) emptied=\(emptied)")
+        return applied && placed && once && cleared && created && styled && moved && stayed && emptied
     }
 
     private static func toolActivityChecks() -> Bool {

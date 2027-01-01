@@ -17,8 +17,8 @@
         { only: "server", p: "The sessions run on the server, under the `tly` service. You manage everything from this page or with the `tly` command over SSH." },
         { h: "The list" },
         { ul: [
-          "**Workspace** selector at the top: one workspace, or all of them.",
           "**Projects** are folders. Click a project's name to fold it. To reorder them, drag a name; on a touch screen, hold it first. The order is kept in this browser.",
+          "To make the list wider or narrower, drag the line between it and the terminal. Double-click the line to restore it.",
           "**Search**: the magnifier in the header, or **⌘K** (**Ctrl+K** outside the terminal on other systems), finds a project or a session in any workspace as you type. A project comes with its sessions; arrows and Enter open one.",
           "**Sessions** sit under their project. Click one to open its terminal.",
           "**+** next to a project starts a new session there: pick the agent.",
@@ -27,7 +27,15 @@
           "**+** in the header adds a project: a folder on the server. The **…** of a project removes it (the folder is not touched).",
         ] },
         { only: "mac", ul: [
-          "**+** in the header adds a project: a folder on the Mac, in the workspace shown here. Renaming and removing projects, and workspaces, are in the Mac app.",
+          "**+** in the header adds a project: a folder on the Mac, in the workspace shown here. Renaming and removing projects is in the Mac app.",
+        ] },
+        { only: "mac", h: "Workspaces" },
+        { only: "mac", p: "The same ones as in the Mac app, with their icons and colors: what you change here changes there." },
+        { only: "mac", ul: [
+          "The icons at the bottom of the list switch between them; the first one shows all, in sections that fold. A number on an icon is how many of its sessions need an answer.",
+          "**+** next to the icons creates a workspace: name, color and icon.",
+          "To move a project, drag its name onto an icon (on a touch screen, hold it first), or use its **…** menu. Its sessions keep running.",
+          "Renaming, restyling and deleting a workspace is in the Mac app.",
         ] },
         { only: "mac", h: "Several machines" },
         { only: "mac", p: "With Terminaly on more than one Mac, one page can show them all, one at a time. Open the menu at the top left (**Terminaly**) and choose **Add machine…**:" },
@@ -255,8 +263,8 @@
         { only: "server", p: "Las sesiones corren en el servidor, bajo el servicio `tly`. Lo gestionas todo desde esta página o con el comando `tly` por SSH." },
         { h: "La lista" },
         { ul: [
-          "Selector de **espacio** arriba: un espacio, o todos.",
           "Los **proyectos** son carpetas. Haz clic en el nombre de un proyecto para plegarlo. Para reordenarlos, arrastra un nombre; en una pantalla táctil, mantenlo pulsado antes. El orden se guarda en este navegador.",
+          "Para ensanchar o estrechar la lista, arrastra la línea que la separa del terminal. Doble clic en la línea la restaura.",
           "**Buscar**: la lupa de la cabecera, o **⌘K** (**Ctrl+K** fuera del terminal en otros sistemas), encuentra un proyecto o una sesión de cualquier espacio mientras escribes. Un proyecto sale con sus sesiones; flechas y Enter abren una.",
           "Las **sesiones** van bajo su proyecto. Haz clic en una para abrir su terminal.",
           "El **+** junto a un proyecto arranca una sesión nueva ahí: elige el agente.",
@@ -265,7 +273,15 @@
           "El **+** de la cabecera añade un proyecto: una carpeta del servidor. El **…** de un proyecto lo quita (la carpeta no se toca).",
         ] },
         { only: "mac", ul: [
-          "El **+** de la cabecera añade un proyecto: una carpeta del Mac, en el espacio que se ve aquí. Renombrar y quitar proyectos, y los espacios, están en la app del Mac.",
+          "El **+** de la cabecera añade un proyecto: una carpeta del Mac, en el espacio que se ve aquí. Renombrar y quitar proyectos se hace en la app del Mac.",
+        ] },
+        { only: "mac", h: "Espacios de trabajo" },
+        { only: "mac", p: "Los mismos que en la app del Mac, con sus iconos y colores: lo que cambias aquí cambia allí." },
+        { only: "mac", ul: [
+          "Los iconos del pie de la lista cambian de espacio; el primero los enseña todos, en secciones que se pliegan. El número de un icono es cuántas de sus sesiones piden respuesta.",
+          "El **+** junto a los iconos crea un espacio: nombre, color e icono.",
+          "Para mover un proyecto, arrastra su nombre hasta un icono (en una pantalla táctil, mantenlo pulsado antes) o usa su menú **…**. Sus sesiones siguen en marcha.",
+          "Renombrar, cambiar el aspecto y eliminar un espacio se hace en la app del Mac.",
         ] },
         { only: "mac", h: "Varias máquinas" },
         { only: "mac", p: "Con Terminaly en más de un Mac, una sola página puede enseñarlos todos, uno cada vez. Abre el menú de arriba a la izquierda (**Terminaly**) y elige **Añadir máquina…**:" },

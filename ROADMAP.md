@@ -29,7 +29,7 @@ Hecho: menús en popover, botones legibles, escala tipográfica, interfaz en esp
 
 ## v0.5 — Sesiones en la red local ★
 
-✅ ★ **Acceso desde el navegador** (`tly web`): Ajustes → Web abre las sesiones de este Mac a cualquier navegador de la red local o de la VPN, con token. Lista de sesiones con estado, terminal en directo (xterm.js), Permitir/Denegar, pausa y teclas rápidas en el móvil. Sesiones paradas con «Reanudar conversación» / «Empezar de cero», sesión nueva con un preset desde el «+» de cada proyecto, filtro por espacio de trabajo, proyectos plegables, menú de sesión con clic derecho (pausar, reiniciar, detener, reanudar) y memoria y CPU en directo. Desde la web también se añaden proyectos («+» de la cabecera) y se eliminan sesiones, con confirmación (la app lo aplica: `web-changes.json`). Y se reinicia el servicio de sesiones (panel de recursos), para cargar el daemon nuevo tras una actualización. Archivar sigue solo en la app.
+✅ ★ **Acceso desde el navegador** (`tly web`): Ajustes → Web abre las sesiones de este Mac a cualquier navegador de la red local o de la VPN, con token. Lista de sesiones con estado, terminal en directo (xterm.js), Permitir/Denegar, pausa y teclas rápidas en el móvil. Sesiones paradas con «Reanudar conversación» / «Empezar de cero», sesión nueva con un preset desde el «+» de cada proyecto, espacios de trabajo con sus colores, proyectos plegables, menú de sesión con clic derecho (pausar, reiniciar, detener, reanudar) y memoria y CPU en directo. Desde la web también se añaden proyectos («+» de la cabecera) y se eliminan sesiones, con confirmación (la app lo aplica: `web-changes.json`). Y se reinicia el servicio de sesiones (panel de recursos), para cargar el daemon nuevo tras una actualización. Archivar sigue solo en la app.
 
 Pendiente: ver y controlar las sesiones de otro Mac de la misma red como si fueran locales, dentro de la app.
 
@@ -83,6 +83,7 @@ Los permisos de un worker los aprueba la persona (barra y notificación de siemp
 | ✅ | Dictado por voz en la web | Micrófono en la cabecera: se graba, un modelo de voz de OpenRouter (a elegir) lo pasa a texto y se escribe en el prompt de la sesión, sin Enter. Clave, modelo, idioma y «Probar voz» en la página. Necesita HTTPS o `localhost`. | M |
 | ✅ | Dictado local con TinyASR | En la barra de grabación se elige OpenRouter o TinyASR: este transcribe en el Mac, gratis y sin clave (es, en, it, pt), tras descargar su modelo (34 MB). Falla más con jerga en inglés. | M |
 | ✅ | Varias máquinas en la web | Menú de la cabecera: la misma página (o webapp) cambia entre varios Macs con Terminaly, sin mezclar nada entre ellos. Cada Mac permite la página de los demás en Ajustes → Web → Otras máquinas. Falta: avisos de las máquinas que no se están viendo y terminaly-server. | M |
+| ✅ ★ | Espacios de trabajo en la web | Iconos y colores de la app al pie de la lista, barra lateral teñida, «Todos» por secciones plegables. Se crean espacios y se mueven proyectos (arrastrando o desde su menú) y la app lo aplica. Renombrar y eliminar espacios sigue solo en la app. | M |
 | | Coste y tokens | Mostrar el coste y los tokens por sesión cuando el agente los reporte en sus hooks. | M |
 
 ## Infraestructura (continua)

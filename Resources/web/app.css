@@ -80,7 +80,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* The row is pinned to the window height: an auto row grows with a long session list and takes
    the terminal with it, pushing its last lines below the window. */
 .app {
-  display: grid; grid-template-columns: 260px 1fr; grid-template-rows: minmax(0, 1fr);
+  display: grid; grid-template-columns: var(--sidebar-width, 260px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
   height: 100%; height: 100dvh;
   position: relative;
 }
@@ -89,6 +89,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border-right: 1px solid var(--hairline);
   display: flex; flex-direction: column; min-width: 0; min-height: 0;
 }
+/* Lies over the line between the two columns, wider than it looks so that it can be grabbed;
+   mostly on the terminal's side, to leave the list's scroll bar free. */
+.sidebar-resizer {
+  position: absolute; z-index: 5; top: 0; bottom: 0; left: calc(var(--sidebar-width, 260px) - 3px); width: 10px;
+  cursor: col-resize; touch-action: none; outline: none;
+}
+.sidebar-resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: 1px; width: 2px; }
+.sidebar-resizer:hover::after { background: var(--hairline); }
+.sidebar-resizer:focus-visible::after, .sidebar-resizer.dragging::after { background: var(--accent); }
+@media (pointer: coarse) {
+  .sidebar-resizer { left: calc(var(--sidebar-width, 260px) - 10px); width: 20px; }
+  .sidebar-resizer::after { left: 8px; }
+}
+body.resizing, body.resizing * { cursor: col-resize !important; user-select: none; -webkit-user-select: none; }
 .sidebar-head { display: flex; align-items: center; gap: 8px; padding: 14px 14px 10px; }
 .machine {
   display: flex; align-items: center; gap: 5px; min-width: 0; height: 28px; margin-left: -4px; padding: 0 4px;
@@ -107,12 +121,53 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .conn { flex: none; margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--exited); }
 .conn[data-state="open"] { background: var(--idle); }
 .conn[data-state="connecting"] { background: var(--needs); }
-.workspace-pick { padding: 0 14px 6px; }
-.workspace-pick select {
-  width: 100%; height: 32px; padding: 0 8px;
-  background: var(--elevated); color: var(--text);
-  border: 1px solid var(--hairline); border-radius: 7px;
-  font: 13px var(--sans);
+/* Workspaces: `--space` is the color of one; the chosen one also sets --sidebar and --accent. */
+.space-icon {
+  --space: rgba(255, 255, 255, 0.16);
+  flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px;
+  border-radius: 6px; background: var(--space); color: #fff;
+}
+.space-icon svg { width: 12px; height: 12px; }
+.space-icon.large { width: 30px; height: 30px; border-radius: 8px; }
+.space-icon.large svg { width: 16px; height: 16px; }
+.space-title { display: flex; align-items: center; gap: 10px; padding: 2px 14px 8px; }
+.space-title h1 { margin: 0; font-size: 17px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.space-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; margin-top: 10px; padding: 0 8px 0 6px;
+  background: none; border: 0; border-radius: 7px; text-align: left; font-size: 13px; font-weight: 700;
+}
+.space-head:first-child { margin-top: 0; }
+.space-head:hover { background: var(--hover); }
+.space-head .chevron { color: var(--text-3); }
+.space-head[aria-expanded="false"] .chevron { transform: rotate(-90deg); }
+.space-head .group-count { font-size: 12px; color: var(--text-3); }
+.spaces { display: flex; align-items: center; gap: 4px; padding: 0 8px 0 4px; border-top: 1px solid var(--hairline); }
+.spaces > .icon-btn { flex: none; width: 30px; height: 30px; color: var(--text-3); }
+/* The padding leaves room for the ring and the count, which the scroll would cut. */
+.space-dots { flex: 1; min-width: 0; display: flex; gap: 10px; padding: 9px 8px; overflow-x: auto; scrollbar-width: none; }
+.space-dots::-webkit-scrollbar { display: none; }
+.space-dot {
+  --space: #ECECF1;
+  position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+  border: 0; border-radius: 50%; color: var(--space);
+  background: color-mix(in srgb, var(--space) 20%, transparent);
+}
+.space-dot:hover { background: color-mix(in srgb, var(--space) 32%, transparent); }
+.space-dot[aria-pressed="true"] { background: var(--space); color: #fff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--space) 45%, transparent); }
+.space-dot[data-space=""][aria-pressed="true"] { color: var(--ground); }
+.space-dot.drop { box-shadow: 0 0 0 3px var(--space); }
+.space-dot.swatch { background: var(--space); }
+.space-dot.swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--pane), 0 0 0 4px var(--space); }
+.space-badge {
+  position: absolute; top: -5px; right: -6px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px;
+  background: var(--needs); color: #1a1200; font: 700 10px/15px var(--sans); text-align: center;
+}
+.space-grid { display: grid; grid-template-columns: repeat(8, 28px); justify-content: space-between; gap: 10px 4px; padding: 4px; }
+.menu .space-icon { margin-right: 8px; vertical-align: middle; }
+@media (pointer: coarse) {
+  .space-dots .space-dot { width: 36px; height: 36px; }
+  .spaces > .icon-btn { width: 40px; height: 40px; }
+  #workspace-form input { font-size: 16px; }  /* under 16px iOS zooms the page on focus */
 }
 .sessions { position: relative; flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
 .group {
@@ -147,7 +202,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: none; border: 0; border-radius: 7px; text-align: left;
 }
 .row:hover { background: var(--hover); }
-.row[aria-current="true"] { background: var(--selected); }
+.row[aria-current="true"] { background: var(--selected); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
 .more {
   position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
   width: 28px; height: 28px; opacity: 0;
@@ -175,6 +230,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: none; border: 0; border-radius: 7px;
   font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums;
 }
+.usage-btn svg { flex: none; }
 .usage-btn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .usage-btn:hover, .usage-btn[aria-expanded="true"] { background: var(--hover); color: var(--text); }
 .sidebar-foot .icon-btn { flex: none; width: 30px; height: 30px; color: var(--text-3); }
@@ -305,6 +361,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* Phones: one column, list or terminal. */
 @media (max-width: 720px) {
   .app { grid-template-columns: 1fr; }
+  .sidebar-resizer { display: none; }
   .app[data-view="terminal"] .sidebar { display: none; }
   .app[data-view="list"] .main { display: none; }
   .sidebar { border-right: 0; padding-top: env(safe-area-inset-top); }
