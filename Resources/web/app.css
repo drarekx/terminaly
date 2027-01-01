@@ -144,7 +144,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .spaces { display: flex; align-items: center; gap: 4px; padding: 0 8px 0 4px; border-top: 1px solid var(--hairline); }
 .spaces > .icon-btn { flex: none; width: 30px; height: 30px; color: var(--text-3); }
 /* The padding leaves room for the ring and the count, which the scroll would cut. */
-.space-dots { flex: 1; min-width: 0; display: flex; gap: 10px; padding: 9px 8px; overflow-x: auto; scrollbar-width: none; }
+.space-dots { flex: 1; min-width: 0; display: flex; gap: 10px; padding: 9px 8px; scroll-padding: 0 8px; overflow-x: auto; scrollbar-width: none; }
 .space-dots::-webkit-scrollbar { display: none; }
 .space-dot {
   --space: #ECECF1;

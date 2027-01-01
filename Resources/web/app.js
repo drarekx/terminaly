@@ -945,6 +945,8 @@
       running && t("nRunning", { n: running })].filter(Boolean).join(" · ");
     $("space-title").hidden = !catalog.workspaces.length;
 
+    $("add-workspace").hidden = !catalog.spaces;
+    $("spaces").hidden = !many && !catalog.spaces;
     // Redrawn on every status change: keep the scroll and the keyboard focus.
     const dots = $("space-dots");
     const scroll = dots.scrollLeft;
@@ -954,12 +956,11 @@
     dots.replaceChildren(...(many ? [spaceDot(null, 0)] : []), ...catalog.workspaces.map((w) => spaceDot(w, waiting(w.id))));
     dots.scrollLeft = scroll;
     if (focused !== null) [...dots.children].find((d) => d.dataset.space === focused)?.focus({ preventScroll: true });
-    if (dots.dataset.shown !== String(space?.id)) {
+    // Not while the page is hidden (first catalog): nothing would scroll.
+    if (dots.offsetParent && dots.dataset.shown !== String(space?.id)) {
       dots.dataset.shown = String(space?.id);
       dots.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
-    $("add-workspace").hidden = !catalog.spaces;
-    $("spaces").hidden = !many && !catalog.spaces;
   }
 
   function moveProject(projectID, workspaceID) {
