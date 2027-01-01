@@ -1,7 +1,8 @@
 import Foundation
 
 /// What the web page asked for that only the app can do, because the app owns `state.json`:
-/// deleting a saved session and adding a project. `tly web` notes it here and the app applies it,
+/// deleting a saved session, adding a project, creating a workspace and moving a project to another
+/// one. `tly web` notes it here and the app applies it,
 /// at once if it is running or the next time it opens. Until then the page already sees the
 /// result: `tly web` reads `state.json` through `merged`.
 public struct WebChanges: Codable, Equatable {
@@ -20,15 +21,46 @@ public struct WebChanges: Codable, Equatable {
         }
     }
 
+    public struct NewWorkspace: Codable, Equatable {
+        public var id: UUID
+        public var name: String
+        /// Raw values of the app's own lists; the app picks one itself when it does not know them.
+        public var symbol: String?
+        public var color: String?
+
+        public init(id: UUID = UUID(), name: String, symbol: String? = nil, color: String? = nil) {
+            self.id = id
+            self.name = name
+            self.symbol = symbol
+            self.color = color
+        }
+    }
+
+    public struct Move: Codable, Equatable {
+        public var projectID: UUID
+        public var workspaceID: UUID
+
+        public init(projectID: UUID, workspaceID: UUID) {
+            self.projectID = projectID
+            self.workspaceID = workspaceID
+        }
+    }
+
     public var deleted: [UUID]?
     public var projects: [NewProject]?
+    public var workspaces: [NewWorkspace]?
+    /// At most one per project: the last place asked for.
+    public var moves: [Move]?
     /// When the page asked to restart the session host. The app takes the note and does it; with the
     /// app closed nobody does, and `tly web` takes it back and restarts the host itself.
     public var restartAt: Date?
 
     public init() {}
 
-    public var isEmpty: Bool { (deleted ?? []).isEmpty && (projects ?? []).isEmpty && restartAt == nil }
+    public var isEmpty: Bool {
+        (deleted ?? []).isEmpty && (projects ?? []).isEmpty && (workspaces ?? []).isEmpty && (moves ?? []).isEmpty
+            && restartAt == nil
+    }
 
     /// Takes the restart note, if it is there: whoever gets `true` is the one who restarts. An old note
     /// (the bridge died before taking it back) is dropped: nobody is waiting for that restart any more.

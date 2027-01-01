@@ -46,6 +46,22 @@
   </form>
 </dialog>
 
+<dialog id="workspace-dialog" class="dialog">
+  <form id="workspace-form" class="login-card" method="dialog">
+    <h1 data-i18n="newWorkspace">New workspace</h1>
+    <input id="workspace-new-name" type="text" autocomplete="off" maxlength="40" data-i18n-placeholder="workspaceName" data-i18n-label="workspaceName" placeholder="Name" required>
+    <div class="field"><span data-i18n="workspaceColor">Color</span>
+      <div id="workspace-colors" class="space-grid" role="group" aria-label="Color" data-i18n-label="workspaceColor"></div></div>
+    <div class="field"><span data-i18n="workspaceIcon">Icon</span>
+      <div id="workspace-symbols" class="space-grid" role="group" aria-label="Icon" data-i18n-label="workspaceIcon"></div></div>
+    <p id="workspace-error" class="error" role="alert" hidden></p>
+    <div class="dialog-buttons">
+      <button type="button" id="workspace-cancel" class="secondary" data-i18n="cancel">Cancel</button>
+      <button type="submit" class="primary" data-i18n="create">Create</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="machine-dialog" class="dialog">
   <form id="machine-form" class="login-card" method="dialog">
     <h1 data-i18n="addMachineTitle">Add machine</h1>
@@ -76,10 +92,20 @@
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
       </button>
     </header>
-    <div class="workspace-pick">
-      <select id="workspace" aria-label="Workspace" data-i18n-label="workspace"></select>
+    <div id="space-title" class="space-title" hidden>
+      <span id="space-badge" class="space-icon large"></span>
+      <div class="row-text">
+        <h1 id="space-name"></h1>
+        <span id="space-count" class="row-sub"></span>
+      </div>
     </div>
     <nav id="sessions" class="sessions" aria-label="Sessions"></nav>
+    <div id="spaces" class="spaces" role="group" aria-label="Workspaces" data-i18n-label="workspaces" hidden>
+      <div id="space-dots" class="space-dots"></div>
+      <button id="add-workspace" class="icon-btn" hidden aria-label="New workspace" data-i18n-label="newWorkspace" data-i18n-title="newWorkspace">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
+      </button>
+    </div>
     <footer class="sidebar-foot">
       <button id="usage-btn" class="usage-btn" aria-haspopup="dialog" aria-expanded="false" data-i18n-label="resourcesHelp">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 1.5v2M10 1.5v2M6 12.5v2M10 12.5v2M1.5 6h2M1.5 10h2M12.5 6h2M12.5 10h2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>

@@ -192,6 +192,24 @@ try:
           len(after.get("projects", [])) == 2 and len(notes().get("projects", [])) == 1)
     ws.send(json.dumps({"type": "new", "projectID": mine[0]["id"] if mine else "", "presetID": "default-shell"})); made = text("started")
     check("a session starts in the project just added", not made.get("error") and daemon_list().get(made.get("id"), {}).get("cwd") == extra)
+    check("the catalog lets the page manage workspaces", cat.get("spaces") is True)
+    ws.send(json.dumps({"type": "addWorkspace", "name": "  "}))
+    check("a workspace without a name is refused", bool(text("workspaceAdded").get("error")) and not notes().get("workspaces"))
+    def add_workspace(name, **style):
+        ws.send(json.dumps(dict({"type": "addWorkspace", "name": name}, **style)))
+        return text("catalog").get("catalog", {}), text("workspaceAdded").get("id")
+    after, space = add_workspace(" Clients ", symbol="leaf.fill", color="green")
+    check("a new workspace shows with its icon and color and is noted for the app",
+          after.get("workspaces") == [{"id": space, "name": "Clients", "symbol": "leaf.fill", "color": "green"}]
+          and [w["id"] for w in notes().get("workspaces", [])] == [space])
+    after, other = add_workspace("Other")
+    for target in (space, other):
+        ws.send(json.dumps({"type": "moveProject", "id": project, "workspaceID": target})); after = catalog_after()
+    check("moving a project shows it there and keeps only the last move",
+          {x["id"]: x["workspaceID"] for x in after.get("projects", [])}.get(project) == other
+          and notes().get("moves") == [{"projectID": project, "workspaceID": other}])
+    ws.send(json.dumps({"type": "moveProject", "id": project, "workspaceID": str(uuid.uuid4()).upper()}))
+    check("a project does not move to an unknown workspace", bool(text("failed").get("error")) and len(notes().get("moves", [])) == 1)
     ws.send(json.dumps({"type": "listDirs", "path": folder + "/s"}))
     check("folders are suggested while typing", text("dirs").get("dirs") == [folder + "/sub"])
 

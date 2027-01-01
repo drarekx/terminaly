@@ -222,7 +222,9 @@ final class WebServer {
             "sbx": Sandbox.available,
             // The page may add projects and delete saved sessions (the app applies it: WebChanges).
             "manage": true,
-            "workspaces": (state.workspaces ?? []).map { ["id": $0.id.uuidString, "name": $0.name ?? "", "color": $0.color ?? "blue"] },
+            // And create workspaces and move projects between them.
+            "spaces": true,
+            "workspaces": (state.workspaces ?? []).map { ["id": $0.id.uuidString, "name": $0.name ?? "", "color": $0.color ?? "blue", "symbol": $0.symbol ?? ""] },
             "projects": (state.projects ?? []).map {
                 // The folder: a scheduled task names its project by it.
                 ["id": $0.id.uuidString, "name": $0.name ?? "", "workspaceID": $0.workspaceID?.uuidString ?? "", "path": $0.path ?? ""]
@@ -382,6 +384,10 @@ final class WebBridge {
             sandboxes(type, obj, cols: cols, rows: rows)
         case "addProject":
             addProject(obj, server: server)
+        case "addWorkspace":
+            addWorkspace(obj, server: server)
+        case "moveProject":
+            moveProject(obj, server: server)
         case "deleteSession":
             deleteSession(obj, server: server)
         case "restartHost":
@@ -456,6 +462,33 @@ final class WebBridge {
             server.log("project added: \(path)")
         }
         sendJSON(["type": "projectAdded"])
+        sendJSON(["type": "catalog", "catalog": server.catalog()])
+    }
+
+    /// Also a note for the app. Symbol and color are names from the app's lists, which checks them.
+    private func addWorkspace(_ obj: [String: Any], server: WebServer) {
+        let name = String((obj["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        guard !name.isEmpty else { return sendJSON(["type": "workspaceAdded", "error": "A workspace needs a name"]) }
+        func word(_ key: String) -> String? { (obj[key] as? String).map { String($0.prefix(40)) } }
+        let workspace = WebChanges.NewWorkspace(name: name, symbol: word("symbol"), color: word("color"))
+        WebChanges.update { $0.workspaces = ($0.workspaces ?? []) + [workspace] }
+        server.log("workspace added: \(workspace.id.uuidString)")
+        // The catalog first: the page goes to the new workspace when it reads the reply.
+        sendJSON(["type": "catalog", "catalog": server.catalog()])
+        sendJSON(["type": "workspaceAdded", "id": workspace.id.uuidString])
+    }
+
+    private func moveProject(_ obj: [String: Any], server: WebServer) {
+        let state = AppStateFile.load()
+        guard let project = state.project((obj["id"] as? String).flatMap(UUID.init(uuidString:))),
+              let target = (obj["workspaceID"] as? String).flatMap(UUID.init(uuidString:)),
+              state.workspaces?.contains(where: { $0.id == target }) == true else {
+            return sendJSON(["type": "failed", "error": "unknown project or workspace"])
+        }
+        WebChanges.update {
+            $0.moves = ($0.moves ?? []).filter { $0.projectID != project.id } + [WebChanges.Move(projectID: project.id, workspaceID: target)]
+        }
+        server.log("project moved: \(project.id.uuidString)")
         sendJSON(["type": "catalog", "catalog": server.catalog()])
     }
 
@@ -998,7 +1031,7 @@ struct ProjectSandbox {
 /// The parts of the app's `state.json` the web needs. Read fresh on every request: the app owns
 /// the file and rewrites it whenever something changes.
 struct AppStateFile: Decodable {
-    struct Workspace: Decodable { var id: UUID; var name: String?; var color: String? }
+    struct Workspace: Decodable { var id: UUID; var name: String?; var color: String?; var symbol: String? }
     struct Project: Decodable { var id: UUID; var name: String?; var path: String?; var workspaceID: UUID? }
     struct Preset: Decodable { var id: UUID; var label: String?; var command: String? }
     struct Session: Decodable {
@@ -1037,9 +1070,15 @@ struct AppStateFile: Decodable {
         var state = self
         let gone = Set(changes.deleted ?? [])
         if !gone.isEmpty { state.sessions = state.sessions?.filter { !gone.contains($0.id) } }
+        for w in changes.workspaces ?? [] where !(state.workspaces ?? []).contains(where: { $0.id == w.id }) {
+            state.workspaces = (state.workspaces ?? []) + [Workspace(id: w.id, name: w.name, color: w.color, symbol: w.symbol)]
+        }
         for p in changes.projects ?? [] where !(state.projects ?? []).contains(where: { $0.path == p.path }) {
             state.projects = (state.projects ?? []) + [Project(id: p.id, name: p.name ?? (p.path as NSString).lastPathComponent,
                                                                path: p.path, workspaceID: p.workspaceID ?? state.workspaces?.first?.id)]
+        }
+        for m in changes.moves ?? [] where state.workspaces?.contains(where: { $0.id == m.workspaceID }) == true {
+            if let i = state.projects?.firstIndex(where: { $0.id == m.projectID }) { state.projects?[i].workspaceID = m.workspaceID }
         }
         return state
     }
