@@ -38,6 +38,16 @@
           "To move a project, drag its name onto an icon (on a touch screen, hold it first), or use its **…** menu. Its sessions keep running.",
         ] },
         { only: "mac", p: "Renaming, restyling and deleting a workspace is in the Mac app." },
+        { only: "mac", h: "Several windows" },
+        { only: "mac", p: "On a computer, the **Open** column on the right has every running session, from any workspace, always in the same order. Those on screen are highlighted." },
+        { only: "mac", ul: [
+          "Click one to bring it to the active window, the one with the colored border.",
+          "The buttons at the top of the column show one, two or four windows. Click a window to make it the active one.",
+          "Drag a session from the column onto a window to open it there. If it was already on screen, the two swap.",
+          "The arrows button in a window's header enlarges it alone; press it again to bring the others back.",
+          "The button at the foot of the column folds it to initials.",
+          "A session has one size for every screen: in two or four windows it is narrower in the Mac app too, until you go back to it there.",
+        ] },
         { only: "mac", h: "Several machines" },
         { only: "mac", p: "With Terminaly on more than one Mac, one page can show them all, one at a time. Open the menu at the top left (**Terminaly**) and choose **Add machine…**:" },
         { only: "mac", ul: [
@@ -285,6 +295,16 @@
           "Para mover un proyecto, arrastra su nombre hasta un icono (en una pantalla táctil, mantenlo pulsado antes) o usa su menú **…**. Sus sesiones siguen en marcha.",
         ] },
         { only: "mac", p: "Renombrar, cambiar el aspecto y eliminar un espacio se hace en la app del Mac." },
+        { only: "mac", h: "Varias ventanas" },
+        { only: "mac", p: "En un ordenador, la columna **Abiertas** de la derecha tiene todas las sesiones en marcha, de cualquier espacio, siempre en el mismo orden. Las que están en pantalla salen resaltadas." },
+        { only: "mac", ul: [
+          "Haz clic en una para llevarla a la ventana activa, la del borde de color.",
+          "Los botones de arriba de la columna enseñan una, dos o cuatro ventanas. Haz clic en una ventana para que sea la activa.",
+          "Arrastra una sesión de la columna hasta una ventana para abrirla ahí. Si ya estaba en pantalla, las dos se cambian el sitio.",
+          "El botón de las flechas de la cabecera de una ventana la amplía a ella sola; púlsalo otra vez para recuperar las demás.",
+          "El botón del pie de la columna la pliega y deja las iniciales.",
+          "Una sesión tiene un solo tamaño para todas las pantallas: en dos o cuatro ventanas también se ve más estrecha en la app del Mac, hasta que vuelvas a ella allí.",
+        ] },
         { only: "mac", h: "Varias máquinas" },
         { only: "mac", p: "Con Terminaly en más de un Mac, una sola página puede enseñarlos todos, uno cada vez. Abre el menú de arriba a la izquierda (**Terminaly**) y elige **Añadir máquina…**:" },
         { only: "mac", ul: [

@@ -83,6 +83,7 @@ Los permisos de un worker los aprueba la persona (barra y notificación de siemp
 | ✅ | Dictado por voz en la web | Micrófono en la cabecera: se graba, un modelo de voz de OpenRouter (a elegir) lo pasa a texto y se escribe en el prompt de la sesión, sin Enter. Clave, modelo, idioma y «Probar voz» en la página. Necesita HTTPS o `localhost`. | M |
 | ✅ | Dictado local con TinyASR | En la barra de grabación se elige OpenRouter o TinyASR: este transcribe en el Mac, gratis y sin clave (es, en, it, pt), tras descargar su modelo (34 MB). Falla más con jerga en inglés. | M |
 | ✅ | Varias máquinas en la web | Menú de la cabecera: la misma página (o webapp) cambia entre varios Macs con Terminaly, sin mezclar nada entre ellos. Cada Mac permite la página de los demás en Ajustes → Web → Otras máquinas. Falta: avisos de las máquinas que no se están viendo y terminaly-server. | M |
+| ✅ | Varias ventanas en la web | Una, dos o cuatro sesiones a la vez en el navegador de un ordenador, y columna «Abiertas» con todas las que están en marcha y su estado: clic o arrastrar para llevarlas a una ventana, ampliar una y volver. El móvil sigue igual. Falta: terminaly-server. | M |
 | ✅ ★ | Espacios de trabajo en la web | Iconos y colores de la app al pie de la lista, barra lateral teñida, «Todos» por secciones plegables. Se crean espacios y se mueven proyectos (arrastrando o desde su menú) y la app lo aplica. Renombrar y eliminar espacios sigue solo en la app. | M |
 | | Coste y tokens | Mostrar el coste y los tokens por sesión cuando el agente los reporte en sus hooks. | M |
 

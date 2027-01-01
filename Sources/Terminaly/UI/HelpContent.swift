@@ -301,6 +301,7 @@ enum HelpContent {
             .heading("What you can do there"),
             .bullets([
                 "See every session with its status and what it is doing, and use its terminal.",
+                "On a computer, see one, two or four sessions at once. The **Open** column on the right has every running session: click one to open it in the active window, or drag it onto another.",
                 "Allow or deny permissions.",
                 "Start, stop, pause, restart and resume sessions.",
                 "Add a project (the **+** at the top) and delete a session (its menu; it asks first). The app applies it at once, or when it next opens.",
@@ -580,6 +581,7 @@ enum HelpContent {
             .heading("Qué puedes hacer ahí"),
             .bullets([
                 "Ver todas las sesiones con su estado y lo que hacen, y usar su terminal.",
+                "En un ordenador, ver una, dos o cuatro sesiones a la vez. La columna **Abiertas** de la derecha tiene todas las que están en marcha: haz clic en una para abrirla en la ventana activa, o arrástrala a otra.",
                 "Permitir o denegar permisos.",
                 "Iniciar, detener, pausar, reiniciar y reanudar sesiones.",
                 "Añadir un proyecto (el **+** de arriba) y eliminar una sesión (su menú; pregunta antes). La app lo aplica al momento, o cuando se abra.",
