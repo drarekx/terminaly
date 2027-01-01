@@ -55,6 +55,7 @@
       confirmRestartHost: "Restart the session service? It loads the new version after an update. Running sessions that will be stopped: {n}. Agents with a saved conversation are resumed afterwards; the rest stay stopped.",
       restartingHost: "Restarting the session service…", restartFailed: "The session service could not be restarted",
       confirmStop: "Stop “{title}”? It is working or waiting for your answer. A saved conversation can be resumed later.",
+      sidebarWidth: "List width", sidebarWidthHelp: "Drag to change the width of the list. Double-click to restore it.",
       resizedBar: "Sized for another screen", fitHere: "Fit Here",
       resourcesNote: "Pausing stops all CPU use and keeps the session as it is; its memory stays allocated. To free memory, stop the session: Claude conversations can be resumed later.",
       dismiss: "Dismiss",
@@ -154,6 +155,7 @@
       confirmRestartHost: "¿Reiniciar el servicio de sesiones? Carga la versión nueva tras una actualización. Sesiones en marcha que se detendrán: {n}. Los agentes con conversación guardada se reanudan después; el resto queda detenido.",
       restartingHost: "Reiniciando el servicio de sesiones…", restartFailed: "No se pudo reiniciar el servicio de sesiones",
       confirmStop: "¿Detener «{title}»? Está trabajando o esperando tu respuesta. Si tiene conversación guardada, se puede reanudar después.",
+      sidebarWidth: "Ancho de la lista", sidebarWidthHelp: "Arrastra para cambiar el ancho de la lista. Doble clic para restaurarlo.",
       resizedBar: "Ajustado a otra pantalla", fitHere: "Ajustar aquí",
       resourcesNote: "Pausar detiene todo el uso de CPU y deja la sesión tal cual; la memoria sigue ocupada. Para liberarla, detén la sesión: las conversaciones de Claude se pueden reanudar después.",
       dismiss: "Descartar",
@@ -414,6 +416,59 @@
     }, 60);
   }
   new ResizeObserver(refit).observe($("terminal-card"));
+
+  // MARK: List width (of this browser, the same for every machine)
+
+  const sidebarDefault = 260, sidebarMin = 200;
+  // The terminal keeps at least 360 px; a narrower window shrinks the list but not the width kept.
+  const sidebarMax = () => Math.max(sidebarMin, Math.min(600, innerWidth - 360));
+  let sidebarWidth = Number(browserStore.get("sidebarWidth")) || sidebarDefault;
+  const shownSidebarWidth = () => Math.round(Math.min(sidebarMax(), Math.max(sidebarMin, sidebarWidth)));
+  const resizer = $("sidebar-resizer");
+  function applySidebarWidth() {
+    const width = shownSidebarWidth();
+    $("app").style.setProperty("--sidebar-width", `${width}px`);
+    resizer.setAttribute("aria-valuemin", sidebarMin);
+    resizer.setAttribute("aria-valuemax", sidebarMax());
+    resizer.setAttribute("aria-valuenow", width);
+  }
+  function setSidebarWidth(width) {
+    sidebarWidth = width;
+    applySidebarWidth();
+    sidebarWidth = shownSidebarWidth();
+  }
+  const keepSidebarWidth = () => browserStore.set("sidebarWidth", sidebarWidth === sidebarDefault ? null : String(sidebarWidth));
+  let resizing = null;
+  resizer.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();  // keeps the focus in the terminal
+    resizing = { x: e.clientX, width: shownSidebarWidth(), moved: false };
+    resizer.setPointerCapture(e.pointerId);
+    resizer.classList.add("dragging");
+    document.body.classList.add("resizing");
+  });
+  resizer.addEventListener("pointermove", (e) => {
+    if (!resizing || (!resizing.moved && e.clientX === resizing.x)) return;
+    resizing.moved = true;
+    setSidebarWidth(resizing.width + e.clientX - resizing.x);
+  });
+  resizer.addEventListener("lostpointercapture", () => {
+    if (resizing?.moved) keepSidebarWidth();
+    resizing = null;
+    resizer.classList.remove("dragging");
+    document.body.classList.remove("resizing");
+  });
+  resizer.addEventListener("dblclick", () => { setSidebarWidth(sidebarDefault); keepSidebarWidth(); });
+  resizer.addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    setSidebarWidth(shownSidebarWidth() + step);
+    keepSidebarWidth();
+  });
+  addEventListener("resize", applySidebarWidth);
+  applySidebarWidth();
+
   // Coming back to this window is using it, as activating the Mac app is.
   addEventListener("focus", reclaimSize);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && document.hasFocus()) reclaimSize(); });
