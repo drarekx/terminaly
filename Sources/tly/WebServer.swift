@@ -256,7 +256,7 @@ final class WebServer {
     /// Dictation as the page sees it: whether there is a key, never the key. `onMac` only where the helper is.
     func voiceSummary(_ config: VoiceConfig) -> [String: Any] {
         var out: [String: Any] = ["hasKey": !config.key.isEmpty, "model": config.model, "language": config.language,
-                                  "engine": config.engine ?? "openrouter"]
+                                  "engine": config.currentEngine]
         guard localVoice.available else { return out }
         var model: [String: Any] = ["languages": LocalVoice.languages]
         switch localVoice.state {
@@ -630,7 +630,7 @@ final class WebBridge {
     private func transcribe(_ obj: [String: Any], server: WebServer) {
         let request = obj["request"] as? Int ?? 0
         let config = VoiceConfig.load()
-        let engine = obj["engine"] as? String ?? config.engine ?? "openrouter"
+        let engine = obj["engine"] as? String ?? config.currentEngine
         func refuse(_ error: String, _ more: [String: Any] = [:]) {
             sendJSON(["type": "transcript", "request": request, "error": error].merging(more) { $1 })
         }

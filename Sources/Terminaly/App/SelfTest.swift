@@ -42,6 +42,7 @@ enum SelfTest {
         let old = try? JSONDecoder().decode(VoiceConfig.self, from: Data(#"{"key":"k","model":"m","language":"ca"}"#.utf8))
         let heard = LocalVoice.parse(Data(#"{"text":" run\u000athe \u001btests","seconds":1.5}"#.utf8))
         return old?.key == "k" && old?.engine == nil && old?.localLanguage == nil
+            && old?.currentEngine == "openrouter" && VoiceConfig().currentEngine == "local"
             && heard?.text == "run the tests" && heard?.seconds == 1.5 && heard?.cost == nil
             && LocalVoice.parse(Data("{}".utf8)) == nil && LocalVoice.parse(Data()) == nil
     }

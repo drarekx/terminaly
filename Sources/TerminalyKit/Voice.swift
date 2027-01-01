@@ -14,6 +14,10 @@ public struct VoiceConfig: Codable, Equatable, Sendable {
     /// The local engine cannot detect the language and knows fewer, so it has its own.
     public var localLanguage: String?
 
+    /// The one to use. Until one is chosen it is the local one (free, private, no key), except where a key
+    /// was saved before there was a choice: those dictations keep working as they did.
+    public var currentEngine: String { engine ?? (key.isEmpty ? "local" : "openrouter") }
+
     /// Multilingual, quick and among the cheapest.
     public static let defaultModel = "openai/whisper-large-v3-turbo"
 

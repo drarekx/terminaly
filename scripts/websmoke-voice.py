@@ -94,7 +94,10 @@ try:
     check("the catalog says there is no key yet", first.get("hasKey") is False and bool(first.get("model")))
     ws.send({"type": "voice"}); got = ws.text("voice")
     check("the models are listed by name, without the batch ones", [m["id"] for m in got.get("models", [])] == ["a/one", "b/two"])
+    check("TinyASR is the engine until another is chosen", first.get("engine") == "local")
     ws.send({"type": "transcribe", "request": 1, "wav": "AAAA"}); got = ws.text("transcript")
+    check("and it does not fall back to OpenRouter", got.get("noModel") is True and not seen)
+    ws.send({"type": "transcribe", "request": 1, "engine": "openrouter", "wav": "AAAA"}); got = ws.text("transcript")
     check("without a key nothing is sent", got.get("noKey") is True and got.get("request") == 1 and not seen)
 
     ws.send({"type": "voiceSet", "key": " sk-or-good\n", "model": "b/two", "language": "es"}); got = ws.text("voice")
@@ -102,6 +105,7 @@ try:
     check("the settings are saved, readable only by their owner",
           got.get("saved") is True and os.stat(path).st_mode & 0o777 == 0o600
           and json.load(open(path)) == {"key": "sk-or-good", "model": "b/two", "language": "es"})
+    check("a key saved without choosing an engine keeps using OpenRouter", got.get("engine") == "openrouter")
     ws.send({"type": "voiceSet", "model": "a/one", "language": "es"}); again = ws.text("voice")
     ws.send({"type": "catalog"}); cat = ws.text("catalog")
     check("the key stays when only the model changes, and never goes back to the page",
