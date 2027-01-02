@@ -6,7 +6,7 @@
 set -euo pipefail
 
 REPO="drarekx/terminaly"
-GITLAB="https://git.mrdrarek.es/drarek/terminaly/-/releases/permalink/latest/downloads/Terminaly.zip"
+GITLAB="https://git.mrdrarek.es/api/v4/projects/drarek%2Fterminaly/releases/permalink/latest/downloads/Terminaly.zip"
 URL="${TERMINALY_ZIP_URL:-$GITLAB}"
 # GitLab may be out of reach from here: GitHub has the same file.
 if [[ -z "${TERMINALY_ZIP_URL:-}" ]] && ! curl -fsSL --connect-timeout 5 -r 0-0 -o /dev/null "$URL" 2>/dev/null; then

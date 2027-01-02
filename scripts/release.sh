@@ -68,5 +68,9 @@ done
 jq -n --arg t "$TAG" --arg n "Terminaly $VERSION" --arg d "$NOTES" --argjson l "$links" \
   '{tag_name: $t, name: $n, description: $d, assets: {links: $l}}' > build/gitlab/release.json
 glab api -X POST "$PROJECT/releases" -H "Content-Type: application/json" --input build/gitlab/release.json >/dev/null
+# What a copy of the app would download: GitLab can answer 200 with a web page instead of the file.
+FEED="$(/usr/libexec/PlistBuddy -c 'Print SUFeedURL' build/Terminaly.app/Contents/Info.plist)"
+curl -fsSL "$FEED" | cmp - build/gitlab/appcast.xml || { echo "the feed on GitLab is not the one just published: $FEED"; exit 1; }
+curl -fsSL "$PACKAGE/Terminaly-$VERSION.zip" | cmp - "$ZIP" || { echo "the zip on GitLab is not the one just published"; exit 1; }
 gh release create "$TAG" "$ZIP" build/Terminaly.zip build/github/appcast.xml --repo "$REPO" --title "Terminaly $VERSION" --notes "$NOTES"
 echo "Released $TAG (build $BUILD)"
