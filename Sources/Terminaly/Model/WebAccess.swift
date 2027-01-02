@@ -14,6 +14,8 @@ final class WebAccess {
     private(set) var config: WebConfig
     private(set) var isRunning = false
     private(set) var error: String?
+    /// The browsers signed in and the passkeys. `tly web` writes them too: see `refreshAuth`.
+    private(set) var auth = WebAuth.load()
 
     private init() {
         config = WebConfig.load() ?? WebConfig()
@@ -43,6 +45,7 @@ final class WebAccess {
     func regenerateToken() {
         config.token = WebConfig.newToken()
         save()
+        signOutEverywhere()
         if config.enabled { restart() }
     }
 
@@ -53,6 +56,7 @@ final class WebAccess {
         guard password != config.token else { return true }
         config.token = password
         save()
+        signOutEverywhere()
         if config.enabled { restart() }
         return true
     }
@@ -72,6 +76,40 @@ final class WebAccess {
         config.allowedOrigins?.removeAll { $0 == origin }
         save()
         if config.enabled { restart() }
+    }
+
+    func refreshAuth() {
+        let now = WebAuth.load()
+        if now != auth { auth = now }
+    }
+
+    /// Changes who may enter and restarts the bridge, which cuts the pages open now: those still allowed
+    /// come back by themselves.
+    private func changeAuth(_ body: (inout WebAuth) -> Void) {
+        if !WebAuth.update(body) { error = String(localized: "The change could not be saved.") }
+        refreshAuth()
+        if config.enabled { restart() }
+    }
+
+    func revoke(_ device: WebAuth.Device) { changeAuth { $0.devices.removeAll { $0.id == device.id } } }
+    func removePasskey(_ passkey: WebAuth.Passkey) { changeAuth { $0.removePasskey(passkey.id) } }
+
+    /// The next sign-in, within five minutes, needs only the password. `tly web` reads it then: no restart.
+    func letOneIn() {
+        if !WebAuth.update({ $0.openUntil = Date() + WebAuth.openWindow }) { error = String(localized: "The change could not be saved.") }
+        refreshAuth()
+    }
+
+    func resetAuth() {
+        WebAuth.reset()
+        refreshAuth()
+        if config.enabled { restart() }
+    }
+
+    /// The keys are bound to the password, so they no longer work: take them off the list.
+    private func signOutEverywhere() {
+        WebAuth.update { $0.devices = [] }
+        refreshAuth()
     }
 
     private func save() {

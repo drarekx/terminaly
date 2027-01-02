@@ -1,3 +1,4 @@
+import CryptoKit
 import AppKit
 import TerminalyKit
 
@@ -47,6 +48,64 @@ enum SelfTest {
             && LocalVoice.parse(Data("{}".utf8)) == nil && LocalVoice.parse(Data()) == nil
     }
 
+    /// Keys of the browsers and passkeys: what gets in and what stops getting in. A key made here plays the phone.
+    private static func webAuthChecks() -> Bool {
+        let now = Date(), day: TimeInterval = 86400
+        var auth = WebAuth()
+        let phone = auth.issue(name: " iPhone\n ", password: "pw", now: now), laptop = auth.issue(name: nil, password: "pw", now: now)
+        func enters(_ key: String, _ date: Date, _ password: String = "pw") -> Bool { auth.device(for: key, password: password, now: date) != nil }
+        let keys = enters(phone, now) && !enters(phone, now, "other") && !enters(phone + "0", now) && !enters(phone, now + 31 * day)
+            && auth.devices.map(\.name) == ["iPhone", "?"] && !auth.devices[0].hash.contains(phone.suffix(64))
+        auth.seen(auth.devices[0].id, now: now + 20 * day)
+        let slides = enters(phone, now + 31 * day) && !enters(laptop, now + 31 * day)
+
+        let key = P256.Signing.PrivateKey(), origin = "https://mac.example.com", id = Data("credential".utf8)
+        func client(_ type: String, _ challenge: String, _ from: String) -> Data {
+            Data(#"{"type":"\#(type)","challenge":"\#(challenge)","origin":"\#(from)","crossOrigin":false}"#.utf8)
+        }
+        func authData(_ host: String = "mac.example.com", flags: UInt8, count: UInt8) -> Data {
+            Data(SHA256.hash(data: Data(host.utf8))) + Data([flags, 0, 0, 0, count])
+        }
+        let point = key.publicKey.rawRepresentation
+        let cose = Data([0xA5, 1, 2, 3, 0x26, 0x20, 1, 0x21, 0x58, 0x20]) + point.prefix(32) + Data([0x22, 0x58, 0x20]) + point.suffix(32)
+        let made = authData(flags: 0x45, count: 0) + Data(count: 16) + Data([0, UInt8(id.count)]) + id + cose
+        func register(_ challenge: String = "c1", _ from: String = origin, _ data: Data = made) -> WebAuth.Passkey? {
+            try? WebAuthn.register(clientData: client("webauthn.create", "c1", from), authData: data, challenge: challenge, origin: origin, name: "iPhone")
+        }
+        guard let passkey = register() else { return false }
+        let registers = passkey.id == WebAuthn.encode(id) && passkey.rpID == "mac.example.com" && register("c2") == nil
+            && register("c1", "https://evil.example.com") == nil && register("c1", origin, made.dropLast()) == nil
+        func verify(_ type: String = "webauthn.get", challenge: String = "c3", from: String = origin, host: String = "mac.example.com",
+                    flags: UInt8 = 5, count: UInt8 = 2, with signer: P256.Signing.PrivateKey = key, last: UInt32 = 1) -> UInt32? {
+            let c = client(type, challenge, from), a = authData(host, flags: flags, count: count)
+            var known = passkey
+            known.signCount = last
+            guard let signature = try? signer.signature(for: a + Data(SHA256.hash(data: c))) else { return nil }
+            return try? WebAuthn.verify(known, clientData: c, authData: a, signature: signature.derRepresentation, challenge: "c3", origin: origin)
+        }
+        let verifies = verify() == 2 && verify(count: 0, last: 0) == 0
+            && [verify("webauthn.create"), verify(challenge: "c4"), verify(from: "https://evil.example.com"), verify(host: "evil.example.com"),
+                verify(flags: 1), verify(count: 1), verify(with: P256.Signing.PrivateKey())].allSatisfy { $0 == nil }
+
+        // The first passkey leaves only the browser that added it, which now has an end.
+        let was = auth.requiresPasskey
+        auth.add(passkey, from: auth.devices[0].id, now: now)
+        auth.seen(auth.devices[0].id, now: now + 29 * day)
+        let first = !was && auth.requiresPasskey && auth.devices.count == 1 && enters(phone, now + 29 * day) && !enters(phone, now + 31 * day)
+        let kept = (try? JSONDecoder().decode(WebAuth.self, from: JSONEncoder().encode(auth))) == auth
+        auth.removePasskey(passkey.id)
+        let removed = !auth.requiresPasskey && auth.devices.isEmpty
+
+        // A file that cannot be read must not turn the passkeys off.
+        defer { try? FileManager.default.removeItem(at: WebAuth.url) }
+        let none = !WebAuth.load().requiresPasskey
+        try? Data("{".utf8).write(to: WebAuth.url)
+        let damaged = WebAuth.load().requiresPasskey && !WebAuth.update { $0.passkeys = [] } && WebAuth.load().damaged
+            && WebAuth.reset() && !WebAuth.load().requiresPasskey
+        print("0 web sign-in: keys=\(keys) slides=\(slides) registers=\(registers) verifies=\(verifies) first=\(first) kept=\(kept) removed=\(removed) damaged=\(none && damaged)")
+        return keys && slides && registers && verifies && first && kept && removed && none && damaged
+    }
+
     private static func webOriginChecks() -> Bool {
         let cases: [(String, String?)] = [
             ("http://Other-Mac:7878/#token=a%2Fb", "http://other-mac:7878"), (" other-mac:7878 ", "http://other-mac:7878"),
@@ -70,6 +129,7 @@ enum SelfTest {
         if !ideaChecks() { return finish(false, "ideas") }
         if !webOriginChecks() { return finish(false, "web origins") }
         if !voiceChecks() { return finish(false, "voice") }
+        if !webAuthChecks() { return finish(false, "web sign-in") }
 
         let project = store.addProject(at: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
         if let ws = store.selectedWorkspaceID { store.moveProject(project.id, to: ws) }

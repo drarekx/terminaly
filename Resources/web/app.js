@@ -27,6 +27,16 @@
       machineNeedsHTTPS: "This page is on HTTPS, so the browser only lets it reach machines on HTTPS.",
       machineConnecting: "Connecting to {name}…",
       machineUnreachable: "Cannot connect to {name} ({origin}). Check that it is on and on the same network or VPN, and that its Settings → Web → Other machines allows {here}. Still trying.",
+      passkeys: "Passkeys", passkeyUse: "Continue with passkey", passkeyAsk: "Now confirm with your passkey.",
+      passkeyFailed: "The passkey was not accepted or was cancelled.", passkeyTimeout: "It took too long. Enter the password again.",
+      passkeyElsewhere: "There is no passkey for this address. Open the page at {hosts}, or allow one sign-in without passkey in Terminaly → Settings → Web on your Mac.",
+      passkeyDamaged: "Nobody can sign in: the passkeys file is damaged. Reset it in Terminaly → Settings → Web on your Mac.",
+      signedOut: "This browser's session has ended. Sign in again.",
+      passkeyAbout: "With a passkey, signing in needs the password and also Face ID, Touch ID or a security key.",
+      passkeyFirst: "Adding the first one signs out every other browser. From then on this Mac can only be entered from addresses that have a passkey: http:// addresses stop working.",
+      passkeyAdd: "Add passkey", passkeyInsecure: "Passkeys need this page to be open over HTTPS, at an address with a name.",
+      passkeyNotAdded: "The passkey was not added.", passkeyManage: "They are removed in Terminaly → Settings → Web on your Mac.",
+      passkeyNone: "None yet: the password is enough.", passkeyHere: "this address",
       badToken: "That token or password is not valid.", reconnecting: "Reconnecting…",
       starting: "Starting", working: "Working", idle: "Ready", needsInput: "Needs input", paused: "Paused", exited: "Exited",
       stopped: "Stopped", shell: "Shell", workspace: "Workspace", allWorkspaces: "All workspaces", workspaces: "Workspaces",
@@ -133,6 +143,16 @@
       machineNeedsHTTPS: "Esta página va por HTTPS y el navegador solo le deja llegar a máquinas con HTTPS.",
       machineConnecting: "Conectando con {name}…",
       machineUnreachable: "No se puede conectar con {name} ({origin}). Comprueba que está encendida y en la misma red o VPN, y que en sus Ajustes → Web → Otras máquinas está permitida {here}. Se sigue intentando.",
+      passkeys: "Passkeys", passkeyUse: "Continuar con passkey", passkeyAsk: "Confirma ahora con tu passkey.",
+      passkeyFailed: "La passkey no se ha aceptado o se ha cancelado.", passkeyTimeout: "Ha tardado demasiado. Escribe la contraseña otra vez.",
+      passkeyElsewhere: "No hay ninguna passkey para esta dirección. Abre la página en {hosts}, o permite una entrada sin passkey en Terminaly → Ajustes → Web de tu Mac.",
+      passkeyDamaged: "Nadie puede entrar: el archivo de las passkeys está dañado. Restablécelo en Terminaly → Ajustes → Web de tu Mac.",
+      signedOut: "La sesión de este navegador ha terminado. Entra otra vez.",
+      passkeyAbout: "Con una passkey, para entrar hacen falta la contraseña y además Face ID, Touch ID o una llave de seguridad.",
+      passkeyFirst: "Al añadir la primera se cierra la sesión en todos los demás navegadores. Desde entonces solo se entra en este Mac desde direcciones que tengan passkey: las http:// dejan de funcionar.",
+      passkeyAdd: "Añadir passkey", passkeyInsecure: "Las passkeys necesitan que esta página esté abierta por HTTPS, en una dirección con nombre.",
+      passkeyNotAdded: "La passkey no se ha añadido.", passkeyManage: "Se quitan en Terminaly → Ajustes → Web de tu Mac.",
+      passkeyNone: "Ninguna todavía: basta la contraseña.", passkeyHere: "esta dirección",
       badToken: "El token o la contraseña no son válidos.", reconnecting: "Reconectando…",
       starting: "Arrancando", working: "Trabajando", idle: "Listo", needsInput: "Pide respuesta", paused: "En pausa", exited: "Terminado",
       stopped: "Detenida", shell: "Shell", workspace: "Espacio de trabajo", allWorkspaces: "Todos los espacios", workspaces: "Espacios de trabajo",
@@ -311,6 +331,8 @@
   let unreachable = false;
   let workspace = store.get("workspace") || "";
   let ws = null;
+  // What opens the machine: the key this browser got when it signed in, or the password until it gets one.
+  let device = null;
   let token = null;
   let nextReq = 1;
   const pending = new Map();
@@ -341,6 +363,8 @@
   const startedWithParent = new Set();
 
   token = store.get("token");
+  device = token ? null : store.get("device");
+  const canSignIn = () => !!(token || device);
 
   // MARK: Windows: one, two or four on screen, each with a terminal and a session
 
@@ -708,17 +732,21 @@
     setConn("connecting");
     ws = new WebSocket(`${machine.replace(/^http/, "ws")}/ws`);
     ws.binaryType = "arraybuffer";
-    ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token }));
+    ws.onopen = () => ws.send(JSON.stringify(token
+      ? { type: "auth", token, wantDevice: true, name: browserName() } : { type: "auth", device }));
     ws.onmessage = (ev) => (typeof ev.data === "string" ? onText(JSON.parse(ev.data)) : onFrame(new Uint8Array(ev.data)));
     ws.onclose = (ev) => {
       ws = null;
       for (const pane of panes) pane.attached = null;
       pending.clear();
       voiceDisconnected();
-      if (ev.code === 4001) {
-        store.set("token", null);
-        token = null;
-        showLogin(t("badToken"));
+      const asked = passkeyAsked;
+      passkeyAsked = null;
+      if (ev.code >= 4001 && ev.code <= 4003 || asked) {
+        const why = ev.code === 4003 ? (ev.reason === "damaged" ? t("passkeyDamaged") : t("passkeyElsewhere", { hosts: ev.reason }))
+          : asked?.answered ? t("passkeyFailed") : asked ? t("passkeyTimeout") : t(token ? "badToken" : "signedOut");
+        forgetSignIn();
+        showLogin(why);
         return;
       }
       setConn("closed");
@@ -741,8 +769,29 @@
 
   function onText(msg) {
     switch (msg.type) {
+      case "passkey":
+        passkeyAsked = msg;
+        showLogin();
+        // Right after the password most browsers let the page ask; if not, there is the button.
+        answerPasskey(true);
+        break;
+      case "security":
+        renderSecurity(msg);
+        break;
+      case "passkeyOptions":
+        createPasskey(msg);
+        break;
       case "ready":
         retryDelay = 1000;
+        passkeyAsked = null;
+        if (msg.device) {
+          device = msg.device;
+          token = null;
+          store.set("device", device);
+          store.set("token", null);
+        } else if (token) {
+          store.set("token", token);  // a machine with an older version
+        }
         catalog = msg.catalog || catalog;
         if (!loaded) {
           loaded = true;
@@ -3028,7 +3077,12 @@
     $("login-error").textContent = error || "";
     $("login-machine").hidden = !machines.length;
     $("login-machine").firstElementChild.textContent = machineName(machine);
-    $("token").focus();
+    const passkey = !!passkeyAsked;
+    $("login-help").textContent = t(passkey ? "passkeyAsk" : "loginHelp");
+    $("token").hidden = $("login-submit").hidden = passkey;
+    $("token").required = !passkey;
+    $("login-passkey").hidden = !passkey;
+    $(passkey ? "login-passkey" : "token").focus();
   }
 
   function showApp() {
@@ -3042,15 +3096,112 @@
     ev.preventDefault();
     token = $("token").value.trim();
     if (!token) return;
-    store.set("token", token);
     $("token").value = "";
+    dropConnection();
     connect();
   };
+
+  // MARK: Passkeys
+
+  function forgetSignIn() {
+    store.set("token", null);
+    store.set("device", null);
+    token = device = null;
+  }
+
+  /// What the list of browsers on the Mac says: "iPhone · Safari".
+  function browserName() {
+    const ua = navigator.userAgent;
+    const has = (pairs) => pairs.find(([re]) => re.test(ua))?.[1];
+    const system = navigator.maxTouchPoints > 1 && /Macintosh/.test(ua) ? "iPad"
+      : has([[/iPhone/, "iPhone"], [/iPad/, "iPad"], [/Android/, "Android"], [/Macintosh/, "Mac"], [/Windows/, "Windows"], [/Linux/, "Linux"]]);
+    const browser = has([[/Edg/, "Edge"], [/Firefox|FxiOS/, "Firefox"], [/Chrome|CriOS/, "Chrome"], [/Safari/, "Safari"]]);
+    return [system, browser].filter(Boolean).join(" · ") || "?";
+  }
+
+  const toBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const fromBytes = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const passkeyRefs = (ids) => ids.map((id) => ({ type: "public-key", id: toBytes(id) }));
+  // IP addresses are secure nowhere but on this computer, and no passkey can belong to one.
+  const passkeysWork = () => !!window.PublicKeyCredential && !/^[\d.]+$|:/.test(location.hostname);
+
+  // The machine waits for it: the password was right.
+  let passkeyAsked = null;
+
+  async function answerPasskey(quiet) {
+    const asked = passkeyAsked;
+    if (!asked || asked.busy) return;
+    asked.busy = true;
+    $("login-error").hidden = true;
+    try {
+      const found = await navigator.credentials.get({ publicKey: {
+        challenge: toBytes(asked.challenge), rpId: asked.rpID, allowCredentials: passkeyRefs(asked.ids), userVerification: "required", timeout: 110000,
+      } });
+      if (passkeyAsked !== asked) return;
+      asked.answered = true;
+      command({ type: "assert", id: fromBytes(found.rawId), clientData: fromBytes(found.response.clientDataJSON),
+        authData: fromBytes(found.response.authenticatorData), signature: fromBytes(found.response.signature) });
+    } catch {
+      asked.busy = false;
+      if (passkeyAsked === asked && !quiet) showLogin(t("passkeyFailed"));
+    }
+  }
+  $("login-passkey").onclick = () => answerPasskey(false);
+
+  function openSecurity() {
+    $("security-body").replaceChildren();
+    $("security-error").hidden = true;
+    $("security-add").hidden = true;
+    $("security-dialog").showModal();
+    command({ type: "security" });
+  }
+
+  function renderSecurity({ passkeys, error }) {
+    const works = passkeysWork();
+    const body = $("security-body");
+    body.replaceChildren();
+    for (const p of passkeys) {
+      const row = el("div", "passkey-row");
+      const when = new Date(p.created * 1000).toLocaleDateString();
+      row.append(el("div", null, p.name), el("div", "row-sub", `${p.host}${p.here ? ` (${t("passkeyHere")})` : ""} · ${when}`));
+      body.append(row);
+    }
+    if (!passkeys.length) body.append(el("p", null, t("passkeyNone")));
+    $("security-note").textContent = !works ? t("passkeyInsecure") : t(passkeys.length ? "passkeyManage" : "passkeyFirst");
+    $("security-error").hidden = !error;
+    $("security-error").textContent = error ? t("passkeyNotAdded") : "";
+    $("security-add").hidden = !works;
+    $("security-add").disabled = false;
+  }
+
+  async function createPasskey({ challenge, rpID, exclude }) {
+    try {
+      const made = await navigator.credentials.create({ publicKey: {
+        challenge: toBytes(challenge), rp: { id: rpID, name: "Terminaly" },
+        // One for each machine: a manager shows them side by side.
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: machineName(machine), displayName: `Terminaly · ${machineName(machine)}` },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }], excludeCredentials: passkeyRefs(exclude),
+        authenticatorSelection: { residentKey: "preferred", userVerification: "required" }, attestation: "none", timeout: 110000,
+      } });
+      command({ type: "passkeyAdd", name: browserName(), clientData: fromBytes(made.response.clientDataJSON),
+        authData: fromBytes(made.response.getAuthenticatorData()) });
+    } catch {
+      $("security-error").textContent = t("passkeyNotAdded");
+      $("security-error").hidden = false;
+      $("security-add").disabled = false;
+    }
+  }
+  $("security-add").onclick = () => {
+    $("security-add").disabled = true;
+    $("security-error").hidden = true;
+    command({ type: "passkeyStart" });
+  };
+  $("security-close").onclick = () => $("security-dialog").close();
   $("help-open").onclick = () => window.TerminalyHelp.open(!!catalog.server);
   $("logout").onclick = () => {
     cancelDictation();
-    store.set("token", null);
-    token = null;
+    command({ type: "signOut" });
+    forgetSignIn();
     dropConnection();
     showLogin();
   };
@@ -3080,6 +3231,7 @@
     clearTimeout(statsTimer);
     if (ws) { ws.onopen = ws.onmessage = ws.onclose = null; ws.close(); ws = null; }
     pending.clear();
+    passkeyAsked = null;
     for (const pane of panes) pane.attached = null;
   }
 
@@ -3097,6 +3249,7 @@
     machine = origin;
     browserStore.set("machine", origin === home ? null : origin);
     token = store.get("token");
+    device = token ? null : store.get("device");
     workspace = store.get("workspace") || "";
     projectOrder = storedList("projectOrder");
     collapsed.clear();
@@ -3129,7 +3282,7 @@
       pane.parts.empty.hidden = false;
     }
     showMachine();
-    if (!token) return showLogin();
+    if (!canSignIn()) return showLogin();
     showApp();
     render();
     connect();
@@ -3144,6 +3297,7 @@
       };
     });
     items.push("-", { label: t("addMachine"), run: openAddMachine });
+    if (loaded && catalog.passkeys) items.push({ label: `${t("passkeys")}…`, run: openSecurity });
     if (machine !== home) items.push({ label: t("removeMachine", { name: machineName(machine) }), danger: true, run: removeMachine });
     showMenu("machine", t("machine"), items, at);
   }
@@ -3151,10 +3305,11 @@
   function removeMachine() {
     const origin = machine;
     if (!confirm(t("confirmRemoveMachine", { name: machineName(origin) }))) return;
+    command({ type: "signOut" });
     machines = machines.filter((m) => m.origin !== origin);
     saveMachines();
     switchMachine(home);
-    for (const k of ["token", "session", "windows", "workspace", "projectOrder", "collapsed"]) browserStore.set(machineKey(origin, k), null);
+    for (const k of ["token", "device", "session", "windows", "workspace", "projectOrder", "collapsed"]) browserStore.set(machineKey(origin, k), null);
   }
 
   function openAddMachine() {
@@ -3182,7 +3337,7 @@
     if (!found) return fail("machineBadLink");
     if (location.protocol === "https:" && found.origin.startsWith("http:")) return fail("machineNeedsHTTPS");
     const secret = found.token || $("machine-token").value.trim() || browserStore.get(machineKey(found.origin, "token"));
-    if (!secret) return fail("machineNoToken");
+    if (!secret && !browserStore.get(machineKey(found.origin, "device"))) return fail("machineNoToken");
     const name = $("machine-new-name").value.trim();
     if (found.origin !== home) {
       const old = machines.find((m) => m.origin === found.origin);
@@ -3190,7 +3345,7 @@
       machines = old ? machines.map((m) => (m === old ? entry : m)) : [...machines, entry];
       saveMachines();
     }
-    browserStore.set(machineKey(found.origin, "token"), secret);
+    if (secret) browserStore.set(machineKey(found.origin, "token"), secret);
     $("machine-form").reset();
     switchMachine(found.origin);
   };
@@ -3221,11 +3376,11 @@
   // Back from a hidden tab: the socket may have died while the phone slept.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
-    if (token && !ws) connect();
+    if (canSignIn() && !ws) connect();
     else pollStats();
   });
 
   showMachine();
-  if (token) connect();
+  if (canSignIn()) connect();
   else showLogin();
 })();

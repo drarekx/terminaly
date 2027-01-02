@@ -299,6 +299,7 @@ enum HelpContent {
             .bullets([
                 "**Settings → Web** and enable it.",
                 "Open the address shown there on the other device. It carries an access token; anyone with the link can use your sessions. **Set Password…** replaces the token with a password of your own (12 characters or more), to keep in a password manager.",
+                "**Passkeys** (optional): open the page over HTTPS and choose **Passkeys…** in the menu of its title. From the first one on, signing in needs the password and Face ID, Touch ID or a security key. **Settings → Web** lists them and the signed-in browsers, and signs any of them out.",
             ]),
             .heading("What you can do there"),
             .bullets([
@@ -581,6 +582,7 @@ enum HelpContent {
             .bullets([
                 "**Ajustes → Web** y actívalo.",
                 "Abre en el otro dispositivo la dirección que sale ahí. Lleva un token de acceso; quien tenga el enlace puede usar tus sesiones. **Establecer contraseña…** cambia el token por una contraseña tuya (12 caracteres o más), para guardarla en un gestor de contraseñas.",
+                "**Passkeys** (opcional): abre la página por HTTPS y elige **Passkeys…** en el menú de su título. Desde la primera, para entrar hacen falta la contraseña y Face ID, Touch ID o una llave de seguridad. **Ajustes → Web** las enseña, junto con los navegadores con la sesión abierta, y cierra la de cualquiera.",
             ]),
             .heading("Qué puedes hacer ahí"),
             .bullets([

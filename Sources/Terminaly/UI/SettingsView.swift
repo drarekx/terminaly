@@ -539,9 +539,11 @@ private struct WebSettings: View {
                             .font(Theme.Font.caption)
                             .foregroundStyle(passwordRejected ? Theme.removed : Theme.secondaryText)
                     }
-                    Text("The link signs the browser in without typing the token. A new token signs out every browser.")
+                    Text("The link signs the browser in without typing the token (with passkeys, it still asks for one). A new token signs out every browser.")
                         .font(Theme.Font.caption).foregroundStyle(Theme.secondaryText)
                 }
+
+                WebDevicesSection()
 
                 Section("Other machines") {
                     ForEach(web.config.allowedOrigins ?? [], id: \.self) { origin in
@@ -609,6 +611,82 @@ private struct WebSettings: View {
         NSPasteboard.general.setString(value, forType: .string)
         copied = key
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if copied == key { copied = nil } }
+    }
+}
+
+/// Who is signed in on the web page, and the passkeys it asks for. They are added on the page, which is
+/// where the phone or the browser that holds them is, and removed here.
+private struct WebDevicesSection: View {
+    @State private var web = WebAccess.shared
+    @State private var removing: WebAuth.Passkey?
+
+    var body: some View {
+        Section("Passkeys") {
+            if web.auth.damaged {
+                Text("The file with the passkeys cannot be read, so nobody can sign in. Resetting it removes the passkeys and signs out every browser.")
+                    .font(Theme.Font.caption).foregroundStyle(Theme.removed)
+                Button("Reset") { web.resetAuth() }.buttonStyle(SecondaryButtonStyle(compact: true))
+            }
+            ForEach(web.auth.passkeys) { passkey in
+                row(passkey.name, detail: Text(verbatim: passkey.rpID), help: "Remove passkey") { removing = passkey }
+            }
+            if !web.auth.passkeys.isEmpty {
+                HStack {
+                    Button("Allow One Sign-in Without Passkey") { web.letOneIn() }
+                        .buttonStyle(SecondaryButtonStyle(compact: true))
+                    if let until = web.auth.openUntil, until > Date() {
+                        Text("Open until \(until.formatted(date: .omitted, time: .shortened))")
+                            .font(Theme.Font.caption).foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                Text("Signing in needs the password and one of these passkeys, and each browser does it again after 30 days. To let in a device or an address that has none, allow one sign-in with only the password during five minutes, then add its passkey there.")
+                    .font(Theme.Font.caption).foregroundStyle(Theme.secondaryText)
+            } else if !web.auth.damaged {
+                Text("Off: the password is enough. To ask for Face ID, Touch ID or a security key as well, open the page over HTTPS and choose Passkeys… in the menu of its title.")
+                    .font(Theme.Font.caption).foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .task {
+            // The page adds devices and passkeys while this is on screen.
+            while !Task.isCancelled {
+                web.refreshAuth()
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+        .confirmationDialog("Remove this passkey?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            presenting: removing) { passkey in
+            Button("Remove", role: .destructive) { web.removePasskey(passkey) }
+        } message: { _ in
+            if web.auth.passkeys.count == 1 {
+                Text("It is the last one: from then on the password alone is enough to sign in. The browsers that used it are signed out.")
+            } else {
+                Text("The browsers that used it are signed out.")
+            }
+        }
+        Section("Signed-in browsers") {
+            let devices = web.auth.devices.filter { $0.expiresAt > Date() }.sorted { $0.lastSeen > $1.lastSeen }
+            if devices.isEmpty {
+                Text("None.").foregroundStyle(Theme.secondaryText)
+            }
+            ForEach(devices) { device in
+                row(device.name, detail: Text("Last signed in \(device.lastSeen.formatted(.relative(presentation: .named)))"),
+                    help: "Sign out") { web.revoke(device) }
+            }
+        }
+    }
+
+    private func row(_ name: String, detail: Text, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: name)
+                detail.font(Theme.Font.caption).foregroundStyle(Theme.secondaryText)
+            }
+            Spacer()
+            Button(action: action) { Image(systemName: "minus.circle") }
+                .buttonStyle(IconButtonStyle())
+                .help(help)
+                .accessibilityLabel(help)
+        }
     }
 }
 

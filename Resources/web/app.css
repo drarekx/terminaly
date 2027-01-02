@@ -76,6 +76,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .error { color: var(--danger) !important; }
 
+.passkeys { display: flex; flex-direction: column; gap: 8px; }
+.passkey-row { padding: 8px 10px; border-radius: 7px; background: var(--ground); }
+
 /* Layout */
 /* The row is pinned to the window height: an auto row grows with a long session list and takes
    the terminal with it, pushing its last lines below the window. */

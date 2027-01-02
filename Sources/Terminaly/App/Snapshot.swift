@@ -116,10 +116,17 @@ enum Snapshot {
                 }
                 try? await Task.sleep(for: .seconds(1.5))
                 if let w = NSApp.windows.first(where: { $0.isVisible && $0.title != "Terminaly" && $0.contentView != nil }),
-                   let v = w.contentView?.superview ?? w.contentView,
-                   let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
-                    v.cacheDisplay(in: v.bounds, to: rep)
-                    try? rep.representation(using: .png, properties: [:])?.write(to: url.appendingPathComponent("settings.png"))
+                   let v = w.contentView?.superview ?? w.contentView {
+                    // What is below the fold: the same points a person would scroll.
+                    if let y = env["TERMINALY_SETTINGS_SCROLL"].flatMap(Double.init), let scroll = allSubviews(of: v).compactMap({ $0 as? NSScrollView }).first {
+                        scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
+                        scroll.reflectScrolledClipView(scroll.contentView)
+                        try? await Task.sleep(for: .seconds(0.5))
+                    }
+                    if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+                        v.cacheDisplay(in: v.bounds, to: rep)
+                        try? rep.representation(using: .png, properties: [:])?.write(to: url.appendingPathComponent("settings.png"))
+                    }
                 }
             }
             AppStore.shared.terminals.stopAll()

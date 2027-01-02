@@ -168,7 +168,7 @@ final class WebServer {
             let accept = Data(Insecure.SHA1.hash(data: Data((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").utf8))).base64EncodedString()
             let head = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: \(accept)\r\n\r\n"
             conn.send(content: Data(head.utf8), completion: .contentProcessed { _ in })
-            let bridge = WebBridge(conn: conn, queue: queue, server: self)
+            let bridge = WebBridge(conn: conn, queue: queue, server: self, origin: req.headers["origin"])
             bridges[ObjectIdentifier(bridge)] = bridge
             bridge.onClose = { [weak self, weak bridge] in
                 guard let self, let bridge else { return }
@@ -217,6 +217,19 @@ final class WebServer {
         return false
     }
 
+    var password: String { config.token }
+
+    /// A passkey that did not check out counts as a wrong password.
+    func rejectedPasskey(_ error: Error, from endpoint: NWEndpoint) {
+        failedLogins.append(Date())
+        log("rejected passkey from \(endpoint): \(error)")
+    }
+
+    /// The first passkey signs out the browsers that came in without one.
+    func closeOthers(_ mine: WebBridge) {
+        for bridge in Array(bridges.values) where bridge !== mine { bridge.close(code: 4001, reason: "signed out") }
+    }
+
     /// What the page needs from the app's state file: names, projects, presets and stopped sessions.
     /// The daemon only knows the sessions that are running.
     func catalog() -> [String: Any] {
@@ -231,6 +244,7 @@ final class WebServer {
             "manage": true,
             // And create workspaces and move projects between them.
             "spaces": true,
+            "passkeys": true,
             // Shells in no project start here.
             "home": NSHomeDirectory(),
             "workspaces": (state.workspaces ?? []).map { ["id": $0.id.uuidString, "name": $0.name ?? "", "color": $0.color ?? "blue", "symbol": $0.symbol ?? ""] },
@@ -287,6 +301,13 @@ final class WebBridge {
     private weak var server: WebServer?
     private var ws = WebSocketDecoder()
     private var authenticated = false
+    /// Of the page, as the browser says it. Passkeys belong to its host.
+    private let origin: String?
+    /// The browser on the other side, when it signed in with a key of its own.
+    private var deviceID: UUID?
+    /// The password was right and the passkey is still to come.
+    private var awaitingPasskey: (challenge: String, name: String?)?
+    private var newPasskeyChallenge: String?
     private var closed = false
     private var daemonFD: Int32 = -1
     private var daemonSource: DispatchSourceRead?
@@ -297,7 +318,8 @@ final class WebBridge {
     private static let maxUnsent = 16 * 1024 * 1024
     var onClose: (() -> Void)?
 
-    init(conn: NWConnection, queue: DispatchQueue, server: WebServer) {
+    init(conn: NWConnection, queue: DispatchQueue, server: WebServer, origin: String?) {
+        self.origin = origin
         self.conn = conn
         self.queue = queue
         self.server = server
@@ -308,8 +330,142 @@ final class WebBridge {
         receive()
         // Nobody gets to hold a socket open without logging in.
         queue.asyncAfter(deadline: .now() + 10) { [weak self] in
-            guard let self, !self.authenticated else { return }
+            guard let self, !self.authenticated, self.awaitingPasskey == nil else { return }
             self.close(code: 4001, reason: "auth timeout")
+        }
+    }
+
+    // MARK: Signing in
+
+    /// A short wait makes guessing slower without tying up anything.
+    private func refuse() {
+        queue.asyncAfter(deadline: .now() + 1) { [weak self] in self?.close(code: 4001, reason: "unauthorized") }
+    }
+
+    private func signIn(_ type: String, _ obj: [String: Any], server: WebServer) {
+        if type == "assert" { return checkPasskey(obj, server: server) }
+        guard type == "auth", awaitingPasskey == nil else { return refuse() }
+        let auth = WebAuth.load()
+        if let key = obj["device"] as? String {
+            guard let device = auth.device(for: key, password: server.password) else {
+                server.log("rejected device key from \(conn.endpoint)")
+                return refuse()
+            }
+            deviceID = device.id
+            WebAuth.update { $0.seen(device.id) }
+            return enter(server)
+        }
+        guard let token = obj["token"] as? String, server.checkToken(token, from: conn.endpoint) else { return refuse() }
+        // Pages of older versions (other machines') keep the password and know nothing of passkeys.
+        let modern = obj["wantDevice"] as? Bool == true
+        let name = obj["name"] as? String
+        guard auth.requiresPasskey else {
+            guard modern else { return enter(server) }
+            return issueDevice(name: name, passkeyID: nil, server: server)
+        }
+        guard modern else { return refuse() }
+        if auth.damaged {
+            server.log("web-auth.json cannot be read: nobody can sign in until it is reset in Settings → Web")
+            return close(code: 4003, reason: "damaged")
+        }
+        var open = false
+        WebAuth.update {
+            open = $0.openUntil.map { $0 > Date() } ?? false
+            $0.openUntil = nil
+        }
+        if open { return issueDevice(name: name, passkeyID: nil, server: server) }
+        let here = origin.flatMap(WebAuthn.rpID)
+        let usable = auth.passkeys.filter { $0.rpID == here }
+        guard let here, !usable.isEmpty else {
+            return close(code: 4003, reason: Array(Set(auth.passkeys.map(\.rpID))).sorted().joined(separator: ", "))
+        }
+        let challenge = WebAuthn.newChallenge()
+        awaitingPasskey = (challenge, name)
+        queue.asyncAfter(deadline: .now() + 120) { [weak self] in
+            guard let self, !self.authenticated else { return }
+            self.close(code: 4002, reason: "passkey timeout")
+        }
+        sendJSON(["type": "passkey", "challenge": challenge, "rpID": here, "ids": usable.map(\.id)])
+    }
+
+    private func checkPasskey(_ obj: [String: Any], server: WebServer) {
+        guard let (challenge, name) = awaitingPasskey else { return refuse() }
+        // One try for each challenge.
+        awaitingPasskey = nil
+        do {
+            guard let origin, let passkey = WebAuth.load().passkeys.first(where: { $0.id == obj["id"] as? String }),
+                  let client = WebAuthn.decode(obj["clientData"] as? String), let data = WebAuthn.decode(obj["authData"] as? String),
+                  let signature = WebAuthn.decode(obj["signature"] as? String) else { throw WebAuthn.Failure.client }
+            let count = try WebAuthn.verify(passkey, clientData: client, authData: data, signature: signature,
+                                            challenge: challenge, origin: origin)
+            issueDevice(name: name, passkeyID: passkey.id, server: server) { auth in
+                // Removed on the Mac while the person was signing.
+                guard let i = auth.passkeys.firstIndex(where: { $0.id == passkey.id }) else { return false }
+                auth.passkeys[i].signCount = count
+                auth.passkeys[i].lastUsed = Date()
+                return true
+            }
+        } catch {
+            server.rejectedPasskey(error, from: conn.endpoint)
+            refuse()
+        }
+    }
+
+    private func issueDevice(name: String?, passkeyID: String?, server: WebServer, _ also: (inout WebAuth) -> Bool = { _ in true }) {
+        var key: String?
+        let saved = WebAuth.update { auth in
+            guard also(&auth) else { return }
+            key = auth.issue(name: name, password: server.password, passkeyID: passkeyID)
+        }
+        guard saved, let key else { return refuse() }
+        deviceID = key.split(separator: ".").first.flatMap { UUID(uuidString: String($0)) }
+        server.log("signed in \(WebAuth.cleanName(name)) from \(conn.endpoint)\(passkeyID == nil ? "" : " with a passkey")")
+        enter(server, key: key)
+    }
+
+    private func enter(_ server: WebServer, key: String? = nil) {
+        authenticated = true
+        awaitingPasskey = nil
+        ws.maxMessage = WebSocketDecoder.maxAuthenticated
+        guard connectDaemon() else { return close(code: 1011, reason: "session host unavailable") }
+        var ready: [String: Any] = ["type": "ready", "catalog": server.catalog()]
+        ready["device"] = key
+        sendJSON(ready)
+    }
+
+    /// What the page shows about its own security. Removing things is for the Mac.
+    private func sendSecurity(error: String? = nil) {
+        let auth = WebAuth.load(), here = origin.flatMap(WebAuthn.rpID)
+        var out: [String: Any] = ["type": "security", "passkeys": auth.passkeys.map {
+            ["name": $0.name, "host": $0.rpID, "here": $0.rpID == here, "created": $0.createdAt.timeIntervalSince1970]
+        }]
+        out["error"] = error
+        sendJSON(out)
+    }
+
+    private func addPasskey(_ obj: [String: Any], server: WebServer) {
+        guard let challenge = newPasskeyChallenge, let origin, let client = WebAuthn.decode(obj["clientData"] as? String),
+              let data = WebAuthn.decode(obj["authData"] as? String) else { return sendSecurity(error: "invalid") }
+        newPasskeyChallenge = nil
+        do {
+            let passkey = try WebAuthn.register(clientData: client, authData: data, challenge: challenge, origin: origin,
+                                                name: obj["name"] as? String)
+            var first = false, added = false
+            let saved = WebAuth.update { auth in
+                // Without a key of its own this browser would be signed out by what it just did.
+                guard auth.devices.contains(where: { $0.id == deviceID }),
+                      !auth.passkeys.contains(where: { $0.id == passkey.id }) else { return }
+                first = auth.passkeys.isEmpty
+                added = true
+                auth.add(passkey, from: deviceID)
+            }
+            guard saved, added else { return sendSecurity(error: "invalid") }
+            server.log("passkey added for \(passkey.rpID) from \(conn.endpoint)")
+            if first { server.closeOthers(self) }
+            sendSecurity()
+        } catch {
+            server.log("passkey not added: \(error)")
+            sendSecurity(error: "invalid")
         }
     }
 
@@ -341,18 +497,10 @@ final class WebBridge {
         case .text:
             guard let obj = try? JSONSerialization.jsonObject(with: Data(m.payload)) as? [String: Any],
                   let type = obj["type"] as? String else { return close(code: 1003, reason: "bad message") }
+            guard let server else { return close() }
             if !authenticated {
-                guard type == "auth", let token = obj["token"] as? String, let server,
-                      server.checkToken(token, from: conn.endpoint) else {
-                    // A short wait makes guessing slower without tying up anything.
-                    queue.asyncAfter(deadline: .now() + 1) { [weak self] in self?.close(code: 4001, reason: "unauthorized") }
-                    return
-                }
-                authenticated = true
-                ws.maxMessage = WebSocketDecoder.maxAuthenticated
-                guard connectDaemon() else { return close(code: 1011, reason: "session host unavailable") }
-                sendJSON(["type": "ready", "catalog": server.catalog()])
-            } else if let server {
+                signIn(type, obj, server: server)
+            } else {
                 handleCommand(type, obj, server: server)
             }
         case .binary:
@@ -367,6 +515,20 @@ final class WebBridge {
         let cols = obj["cols"] as? Int ?? 120
         let rows = obj["rows"] as? Int ?? 32
         switch type {
+        case "security":
+            sendSecurity()
+        case "passkeyStart":
+            guard let here = origin.flatMap(WebAuthn.rpID) else { return sendSecurity(error: "invalid") }
+            let challenge = WebAuthn.newChallenge()
+            newPasskeyChallenge = challenge
+            sendJSON(["type": "passkeyOptions", "challenge": challenge, "rpID": here,
+                      "exclude": WebAuth.load().passkeys.filter { $0.rpID == here }.map(\.id)])
+        case "passkeyAdd":
+            addPasskey(obj, server: server)
+        case "signOut":
+            // The key the browser had is useless from now on, wherever a copy of it may be.
+            if let deviceID { WebAuth.update { $0.devices.removeAll { $0.id == deviceID } } }
+            close(code: 1000)
         case "catalog":
             sendJSON(["type": "catalog", "catalog": server.catalog()])
         case "start":
@@ -977,7 +1139,8 @@ struct WebSocketDecoder {
     private var fragments: [UInt8] = []
     private var fragmentOpcode: WebSocketOpcode?
     /// Raised once the page has logged in, for a dictation of three minutes (WAV in base64).
-    var maxMessage = 4 * 1024 * 1024
+    /// Until the browser has signed in: a password or a passkey is small.
+    var maxMessage = 64 * 1024
     static let maxAuthenticated = 10 * 1024 * 1024
 
     enum DecodeError: Error { case unmasked, oversized, badOpcode, badContinuation }
