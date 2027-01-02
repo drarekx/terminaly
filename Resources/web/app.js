@@ -55,6 +55,8 @@
       confirmRestartHost: "Restart the session service? It loads the new version after an update. Running sessions that will be stopped: {n}. Agents with a saved conversation are resumed afterwards; the rest stay stopped.",
       restartingHost: "Restarting the session service…", restartFailed: "The session service could not be restarted",
       confirmStop: "Stop “{title}”? It is working or waiting for your answer. A saved conversation can be resumed later.",
+      openSessions: "Open", noneOpen: "Nothing is running.", windowsShown: "Windows on screen", oneWindow: "One window", nWindows: "{n} windows",
+      zoomWindow: "Enlarge this window", unzoomWindow: "Back to {n} windows", foldWindows: "Fold the column", unfoldWindows: "Unfold the column",
       sidebarWidth: "List width", sidebarWidthHelp: "Drag to change the width of the list. Double-click to restore it.",
       resizedBar: "Sized for another screen", fitHere: "Fit Here",
       resourcesNote: "Pausing stops all CPU use and keeps the session as it is; its memory stays allocated. To free memory, stop the session: Claude conversations can be resumed later.",
@@ -159,6 +161,8 @@
       confirmRestartHost: "¿Reiniciar el servicio de sesiones? Carga la versión nueva tras una actualización. Sesiones en marcha que se detendrán: {n}. Los agentes con conversación guardada se reanudan después; el resto queda detenido.",
       restartingHost: "Reiniciando el servicio de sesiones…", restartFailed: "No se pudo reiniciar el servicio de sesiones",
       confirmStop: "¿Detener «{title}»? Está trabajando o esperando tu respuesta. Si tiene conversación guardada, se puede reanudar después.",
+      openSessions: "Abiertas", noneOpen: "No hay nada en marcha.", windowsShown: "Ventanas en pantalla", oneWindow: "Una ventana", nWindows: "{n} ventanas",
+      zoomWindow: "Ampliar esta ventana", unzoomWindow: "Volver a {n} ventanas", foldWindows: "Plegar la columna", unfoldWindows: "Desplegar la columna",
       sidebarWidth: "Ancho de la lista", sidebarWidthHelp: "Arrastra para cambiar el ancho de la lista. Doble clic para restaurarlo.",
       resizedBar: "Ajustado a otra pantalla", fitHere: "Ajustar aquí",
       resourcesNote: "Pausar detiene todo el uso de CPU y deja la sesión tal cual; la memoria sigue ocupada. Para liberarla, detén la sesión: las conversaciones de Claude se pueden reanudar después.",
@@ -229,10 +233,13 @@
     return s;
   };
   document.documentElement.lang = lang;
-  for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
-  for (const el of document.querySelectorAll("[data-i18n-placeholder]")) el.placeholder = t(el.dataset.i18nPlaceholder);
-  for (const el of document.querySelectorAll("[data-i18n-label]")) el.setAttribute("aria-label", t(el.dataset.i18nLabel));
-  for (const el of document.querySelectorAll("[data-i18n-title]")) el.title = t(el.dataset.i18nTitle);
+  function translate(root) {
+    for (const el of root.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
+    for (const el of root.querySelectorAll("[data-i18n-placeholder]")) el.placeholder = t(el.dataset.i18nPlaceholder);
+    for (const el of root.querySelectorAll("[data-i18n-label]")) el.setAttribute("aria-label", t(el.dataset.i18nLabel));
+    for (const el of root.querySelectorAll("[data-i18n-title]")) el.title = t(el.dataset.i18nTitle);
+  }
+  translate(document);
 
   // MARK: Storage (a private window may refuse it; the page still works for this visit)
 
@@ -303,7 +310,6 @@
   let loaded = false;         // the machine has answered since it was chosen
   let unreachable = false;
   let workspace = store.get("workspace") || "";
-  let attached = null;
   let ws = null;
   let token = null;
   let nextReq = 1;
@@ -331,111 +337,272 @@
 
   token = store.get("token");
 
-  // MARK: Terminal
+  // MARK: Windows: one, two or four on screen, each with a terminal and a session
 
-  const term = new Terminal({
-    fontFamily: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace',
-    fontSize: matchMedia("(max-width: 720px)").matches ? 12 : 13,
-    cursorBlink: true,
-    scrollback: 10000,
-    theme: {
-      background: "#0F1013", foreground: "#D4D4DC", cursor: "#ECECF1", cursorAccent: "#0F1013",
-      selectionBackground: "rgba(76, 141, 255, 0.35)",
-      black: "#1A1B20", red: "#FF6B6B", green: "#3DD68C", yellow: "#FFB020",
-      blue: "#4C8DFF", magenta: "#C792EA", cyan: "#5CCFE6", white: "#D4D4DC",
-      brightBlack: "#5C5E66", brightRed: "#FF8787", brightGreen: "#6BE3A8", brightYellow: "#FFC85C",
-      brightBlue: "#7AABFF", brightMagenta: "#DDB3FF", brightCyan: "#8BE0F0", brightWhite: "#ECECF1",
-    },
-  });
-  const fit = new FitAddon.FitAddon();
-  term.loadAddon(fit);
-  let termOpened = false;
+  const narrow = matchMedia("(max-width: 720px)");
+  const maxPanes = 4;
+  let layout = [1, 2, 4].find((n) => String(n) === browserStore.get("layout")) || 1;
+  const paneCount = () => (narrow.matches ? 1 : layout);
+  // The session of each window. Those past the ones on screen are the last ones seen: what comes back
+  // when there is room for more. `current` is always the one of the active window.
+  let slots = Array(maxPanes).fill(null);
+  let active = 0;
+  let zoomedFrom = null;      // what was on screen before one window was enlarged
+
+  const panes = Array.from({ length: maxPanes }, (_, index) => makePane(index));
+  const activePane = () => panes[active];
+  const shownPanes = () => panes.slice(0, paneCount());
+  const paneOf = (id) => shownPanes().find((p) => slots[p.index] === id);
+
+  function makePane(index) {
+    const root = $("pane-template").content.firstElementChild.cloneNode(true);
+    translate(root);
+    const parts = {};
+    for (const e of root.querySelectorAll("[data-part]")) parts[e.dataset.part] = e;
+    const term = new Terminal({
+      fontFamily: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace',
+      fontSize: 13,
+      cursorBlink: true,
+      scrollback: 10000,
+      theme: {
+        background: "#0F1013", foreground: "#D4D4DC", cursor: "#ECECF1", cursorAccent: "#0F1013",
+        selectionBackground: "rgba(76, 141, 255, 0.35)",
+        black: "#1A1B20", red: "#FF6B6B", green: "#3DD68C", yellow: "#FFB020",
+        blue: "#4C8DFF", magenta: "#C792EA", cyan: "#5CCFE6", white: "#D4D4DC",
+        brightBlack: "#5C5E66", brightRed: "#FF8787", brightGreen: "#6BE3A8", brightYellow: "#FFC85C",
+        brightBlue: "#7AABFF", brightMagenta: "#DDB3FF", brightCyan: "#8BE0F0", brightWhite: "#ECECF1",
+      },
+    });
+    const fit = new FitAddon.FitAddon();
+    term.loadAddon(fit);
+    // `attached`: the session whose output it gets, once `ready`. `foreign`: that session has the size of another screen.
+    const pane = { index, root, parts, term, fit, attached: null, attach: 0, ready: false, opened: false, foreign: false, adopting: false, fitTimer: null };
+    root.hidden = index > 0;
+    $("panes").append(root);
+
+    // Using a window, by mouse or keyboard, makes it the active one. In the capture phase: before its buttons act.
+    root.addEventListener("pointerdown", () => activate(index), true);
+    root.addEventListener("focusin", () => activate(index));
+
+    term.onData((d) => { reclaimSize(pane); sendInput(encoder.encode(d), pane); });
+    term.onBinary((d) => sendInput(Uint8Array.from(d, (c) => c.charCodeAt(0) & 0xff), pane));
+    term.onResize(({ cols, rows }) => {
+      if (pane.attached && !pane.adopting) send({ type: "resize", id: pane.attached, cols, rows });
+    });
+    new ResizeObserver(() => refit(pane)).observe(parts.card);
+
+    // xterm drops touches while the program tracks the mouse, and has no history to scroll on the
+    // alternate screen: full-screen agents do both, so a finger could not scroll their conversation.
+    // There a drag becomes wheel events, which xterm reports to the program.
+    let touchY = null;
+    const touchScrolls = () => !pane.foreign
+      && (term.modes.mouseTrackingMode !== "none" || term.buffer.active.type === "alternate");
+    parts.terminal.addEventListener("touchstart", (e) => {
+      touchY = e.touches.length === 1 && touchScrolls() ? e.touches[0].clientY : null;
+    }, { passive: true });
+    parts.terminal.addEventListener("touchmove", (e) => {
+      if (touchY === null || e.touches.length !== 1 || !term.element) return;
+      const t = e.touches[0];
+      const deltaY = touchY - t.clientY;
+      touchY = t.clientY;
+      e.preventDefault();
+      if (deltaY) term.element.dispatchEvent(new WheelEvent("wheel", {
+        deltaY, deltaMode: 0, clientX: t.clientX, clientY: t.clientY, bubbles: true, cancelable: true,
+      }));
+    }, { passive: false });
+    parts.terminal.addEventListener("touchend", () => { touchY = null; }, { passive: true });
+    parts.terminal.addEventListener("touchcancel", () => { touchY = null; }, { passive: true });
+
+    parts["fit-here"].onclick = () => { reclaimSize(pane); focusTerminal(); };
+    parts.back.onclick = () => select(null);
+    // Focusing the terminal pops the on-screen keyboard over the agent's last lines on phones.
+    parts.allow.onclick = () => { sendInput(encoder.encode("\r"), pane); focusTerminal(); };
+    parts.deny.onclick = () => { sendInput(encoder.encode("\x1b"), pane); focusTerminal(); };
+    parts.resume.onclick = () => slots[index] && start(slots[index], true);
+    parts.restart.onclick = () => slots[index] && start(slots[index], false);
+    parts.pause.onclick = () => slots[index] && togglePause(slots[index]);
+    parts.voice.onclick = () => dictate();
+    parts.zoom.onclick = () => toggleZoom();
+    return pane;
+  }
 
   // A session has one size, shared with the Mac app and other browsers. When another screen sets
   // it, this one follows (drawing output laid out for another size garbles it) until it is used again.
-  let foreignSize = false;
-  let adopting = false;
-
-  function setForeign(on) {
-    foreignSize = on;
-    $("terminal-card").classList.toggle("foreign", on);
-    $("resized").hidden = !on;
+  function setForeign(pane, on) {
+    pane.foreign = on;
+    pane.parts.card.classList.toggle("foreign", on);
+    pane.parts.resized.hidden = !on;
   }
 
-  function adoptSize(cols, rows) {
-    if (!termOpened || !cols || !rows) return;
+  function adoptSize(pane, cols, rows) {
+    const { term, fit, parts } = pane;
+    if (!pane.opened || !cols || !rows) return;
     const own = fit.proposeDimensions();
     if (own && own.cols === cols && own.rows === rows) {
-      if (foreignSize) setForeign(false);
-    } else if (!foreignSize) {
-      setForeign(true);
+      if (pane.foreign) setForeign(pane, false);
+    } else if (!pane.foreign) {
+      setForeign(pane, true);
     }
     if (cols === term.cols && rows === term.rows) return;
-    adopting = true;
+    pane.adopting = true;
     term.resize(cols, rows);
-    adopting = false;
+    pane.adopting = false;
     // What matters is at the end: agents keep their prompt on the last lines.
-    const card = $("terminal-card");
-    requestAnimationFrame(() => { card.scrollTop = card.scrollHeight; });
+    requestAnimationFrame(() => { parts.card.scrollTop = parts.card.scrollHeight; });
   }
 
-  function reclaimSize() {
-    if (!foreignSize) return;
-    setForeign(false);
-    fit.fit();  // differs from the adopted size, so onResize tells the daemon
+  function reclaimSize(pane) {
+    if (!pane.foreign) return;
+    setForeign(pane, false);
+    pane.fit.fit();  // differs from the adopted size, so onResize tells the daemon
+  }
+  const reclaimSizes = () => shownPanes().forEach(reclaimSize);
+
+  function refit(pane) {
+    clearTimeout(pane.fitTimer);
+    pane.fitTimer = setTimeout(() => {
+      if (pane.opened && !pane.foreign && !pane.root.hidden && !pane.parts.card.hidden) pane.fit.fit();
+    }, 60);
   }
 
   // On phones the on-screen keyboard would cover the agent's last lines, where its prompt is.
-  const focusTerminal = () => { if (!matchMedia("(pointer: coarse)").matches) term.focus(); };
+  const focusTerminal = () => { if (!matchMedia("(pointer: coarse)").matches) activePane().term.focus(); };
 
-  // xterm drops touches while the program tracks the mouse, and has no history to scroll on the
-  // alternate screen: full-screen agents do both, so a finger could not scroll their conversation.
-  // There a drag becomes wheel events, which xterm reports to the program.
-  let touchY = null;
-  const touchScrolls = () => !foreignSize
-    && (term.modes.mouseTrackingMode !== "none" || term.buffer.active.type === "alternate");
-  $("terminal").addEventListener("touchstart", (e) => {
-    touchY = e.touches.length === 1 && touchScrolls() ? e.touches[0].clientY : null;
-  }, { passive: true });
-  $("terminal").addEventListener("touchmove", (e) => {
-    if (touchY === null || e.touches.length !== 1 || !term.element) return;
-    const t = e.touches[0];
-    const deltaY = touchY - t.clientY;
-    touchY = t.clientY;
-    e.preventDefault();
-    if (deltaY) term.element.dispatchEvent(new WheelEvent("wheel", {
-      deltaY, deltaMode: 0, clientX: t.clientX, clientY: t.clientY, bubbles: true, cancelable: true,
-    }));
-  }, { passive: false });
-  $("terminal").addEventListener("touchend", () => { touchY = null; }, { passive: true });
-  $("terminal").addEventListener("touchcancel", () => { touchY = null; }, { passive: true });
+  function setCurrent(id) {
+    current = id;
+    store.set("session", id);
+  }
 
-  term.onData((d) => { reclaimSize(); sendInput(encoder.encode(d)); });
-  term.onBinary((d) => sendInput(Uint8Array.from(d, (c) => c.charCodeAt(0) & 0xff)));
-  term.onResize(({ cols, rows }) => {
-    if (attached && !adopting) send({ type: "resize", id: attached, cols, rows });
+  function activate(index) {
+    if (index === active || index >= paneCount()) return;
+    active = index;
+    setCurrent(slots[index]);
+    zoomedFrom = null;
+    render();
+  }
+
+  /// Puts a session in a window. If it is in another one on screen they swap; otherwise the one that
+  /// leaves becomes the last seen.
+  function place(index, id) {
+    const old = slots[index], at = slots.indexOf(id), n = paneCount();
+    if (at === index) return;
+    slots[index] = id;
+    if (at >= 0 && at < n) { slots[at] = old; return; }
+    if (at >= 0) slots.splice(at, 1);
+    if (old) slots.splice(n, 0, old);
+    while (slots.length < maxPanes) slots.push(null);
+    slots.length = maxPanes;
+  }
+
+  /// Windows with nothing to show get sessions that are running and not on screen.
+  function fillSlots(from) {
+    const n = paneCount();
+    for (let i = from; i < n; i++) {
+      if (slots[i] && (from ? isRunning(slots[i]) : known(slots[i]))) continue;
+      const next = openSessions().find((v) => !slots.slice(0, n).includes(v.id));
+      const hidden = next ? slots.indexOf(next.id) : -1;
+      if (hidden >= 0) slots[hidden] = null;
+      slots[i] = next ? next.id : null;
+    }
+  }
+
+  function setLayout(n) {
+    zoomedFrom = null;
+    const before = paneCount();
+    layout = n;
+    browserStore.set("layout", n === 1 ? null : String(n));
+    layoutChanged(before);
+    focusTerminal();
+  }
+
+  function layoutChanged(before) {
+    const n = paneCount();
+    if (active >= n) {
+      [slots[0], slots[active]] = [slots[active], slots[0]];
+      active = 0;
+    }
+    if (n > before && loaded) fillSlots(before);
+    setCurrent(slots[active]);
+    syncPanes();
+    render();
+  }
+
+  /// Leaves the active window alone on screen, or brings back the others.
+  function toggleZoom() {
+    const before = paneCount();
+    if (before > 1) {
+      const from = { layout, slots: [...slots], active };
+      const [id] = slots.splice(active, 1);
+      slots.unshift(id);
+      active = 0;
+      setLayout(1);
+      zoomedFrom = from;
+    } else if (zoomedFrom) {
+      ({ slots, active } = zoomedFrom);
+      setLayout(zoomedFrom.layout);
+    }
+    render();
+  }
+
+  let wasNarrow = narrow.matches;
+  narrow.addEventListener("change", () => {
+    const before = wasNarrow ? 1 : layout;
+    wasNarrow = narrow.matches;
+    zoomedFrom = null;
+    layoutChanged(before);
+    $("app").dataset.view = current ? "terminal" : "list";
   });
 
-  let fitTimer = null;
-  function refit() {
-    clearTimeout(fitTimer);
-    fitTimer = setTimeout(() => {
-      if (termOpened && !foreignSize && !$("terminal-card").hidden) fit.fit();
-    }, 60);
+  /// Every window shows its session: those that change let go of theirs first, as one session may move
+  /// from a window to another. `again` is one to attach from scratch (it is a new process, or is gone).
+  function syncPanes(again) {
+    const n = paneCount();
+    $("panes").dataset.layout = n;
+    for (const pane of panes) {
+      pane.root.hidden = pane.index >= n;
+      const id = pane.index < n ? slots[pane.index] : null;
+      if (pane.attached && (pane.attached !== id || id === again)) {
+        send({ type: "detach", id: pane.attached });
+        pane.attached = null;
+      }
+      const size = narrow.matches || n === 4 ? 12 : 13;
+      if (pane.term.options.fontSize !== size) { pane.term.options.fontSize = size; refit(pane); }
+    }
+    for (const pane of shownPanes()) if (slots[pane.index] && !pane.attached) open(pane);
+    if (dictatingTo) {
+      const pane = paneOf(dictatingTo);
+      if (pane) pane.parts.stopped.before($("voice-bar"));
+      else if (recording) cancelDictation();
+    }
+    if (loaded) store.set("windows", slots.some(Boolean) ? JSON.stringify(slots) : null);
   }
-  new ResizeObserver(refit).observe($("terminal-card"));
+
+  /// What was on screen when this browser was last here.
+  function restoreSlots() {
+    const kept = storedList("windows");
+    slots = Array.from({ length: maxPanes }, (_, i) => kept[i] || null);
+    active = 0;
+    const id = store.get("session");
+    if (!id) { if (paneCount() === 1) { slots.unshift(null); slots.length = maxPanes; } return; }
+    const at = slots.indexOf(id);
+    if (at >= 0 && at < paneCount()) active = at; else place(0, id);
+  }
 
   // MARK: List width (of this browser, the same for every machine)
 
   const sidebarDefault = 260, sidebarMin = 200;
+  // The open sessions on the right, folded to their initials or not; folded from the start where there is little room.
+  let windowsFolded = (browserStore.get("windowsFolded") ?? String(innerWidth < 1000)) === "true";
+  const windowsWidth = () => (windowsFolded ? 57 : 210);
   // The terminal keeps at least 360 px; a narrower window shrinks the list but not the width kept.
-  const sidebarMax = () => Math.max(sidebarMin, Math.min(600, innerWidth - 360));
+  const sidebarMax = () => Math.max(sidebarMin, Math.min(600, innerWidth - windowsWidth() - 360));
   let sidebarWidth = Number(browserStore.get("sidebarWidth")) || sidebarDefault;
   const shownSidebarWidth = () => Math.round(Math.min(sidebarMax(), Math.max(sidebarMin, sidebarWidth)));
   const resizer = $("sidebar-resizer");
   function applySidebarWidth() {
     const width = shownSidebarWidth();
     $("app").style.setProperty("--sidebar-width", `${width}px`);
+    $("app").style.setProperty("--windows-width", `${windowsWidth()}px`);
     resizer.setAttribute("aria-valuemin", sidebarMin);
     resizer.setAttribute("aria-valuemax", sidebarMax());
     resizer.setAttribute("aria-valuenow", width);
@@ -477,10 +644,9 @@
   addEventListener("resize", applySidebarWidth);
   applySidebarWidth();
 
-  // Coming back to this window is using it, as activating the Mac app is.
-  addEventListener("focus", reclaimSize);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && document.hasFocus()) reclaimSize(); });
-  $("fit-here").onclick = () => { reclaimSize(); focusTerminal(); };
+  // Coming back to this page is using it, as activating the Mac app is.
+  addEventListener("focus", reclaimSizes);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && document.hasFocus()) reclaimSizes(); });
 
   // iOS keeps the page height when the keyboard opens and covers the last lines, where agents
   // put their prompt. Other browsers shrink the page themselves (interactive-widget).
@@ -492,9 +658,10 @@
     });
   }
 
-  // Size for a session that starts before the terminal is on screen.
-  function gridSize() {
-    if (termOpened) return { cols: term.cols, rows: term.rows };
+  // Size for a session that is about to start: that of the window it is in, or will open in.
+  function gridSize(id) {
+    const { opened, term, fit } = (id && paneOf(id)) || activePane();
+    if (opened) return { cols: term.cols, rows: term.rows };
     const dims = fit.proposeDimensions();
     return dims && dims.cols ? dims : { cols: 120, rows: 32 };
   }
@@ -514,7 +681,7 @@
     if (isOpen()) ws.send(JSON.stringify(msg));
   }
 
-  function sendInput(bytes) {
+  function sendInput(bytes, { attached } = activePane()) {
     if (attached && isOpen() && live.get(attached)?.running) ws.send(inputFrame(attached, bytes));
   }
 
@@ -527,7 +694,7 @@
     ws.onmessage = (ev) => (typeof ev.data === "string" ? onText(JSON.parse(ev.data)) : onFrame(new Uint8Array(ev.data)));
     ws.onclose = (ev) => {
       ws = null;
-      attached = null;
+      for (const pane of panes) pane.attached = null;
       pending.clear();
       voiceDisconnected();
       if (ev.code === 4001) {
@@ -562,7 +729,7 @@
         if (!loaded) {
           loaded = true;
           unreachable = false;
-          current = store.get("session");
+          restoreSlots();
         }
         nameMachine();
         showApp();
@@ -570,9 +737,12 @@
         send({ type: "list" }, (r) => {
           live.clear();
           for (const s of r.sessions || []) live.set(s.id, s);
-          if (current && !known(current)) current = null;
+          slots = slots.map((id) => (id && known(id) ? id : null));
+          if (paneCount() > 1) fillSlots(0);
+          setCurrent(slots[active]);
+          $("app").dataset.view = current ? "terminal" : "list";
           render();
-          if (current) open(current);
+          syncPanes();
         });
         pollStats();
         loadCrons();
@@ -651,7 +821,8 @@
     const kind = b[4];
     const payload = b.subarray(5);
     if (kind === KIND_OUTPUT) {
-      if (bytesUUID(payload.subarray(0, 16)) === attached) term.write(payload.slice(16));
+      const id = bytesUUID(payload.subarray(0, 16));
+      panes.find((p) => p.ready && p.attached === id)?.term.write(payload.slice(16));
       return;
     }
     if (kind !== KIND_JSON) return;
@@ -685,9 +856,11 @@
         }
         break;
       }
-      case "resized":
-        if (msg.id === attached) adoptSize(msg.cols, msg.rows);
+      case "resized": {
+        const pane = panes.find((p) => p.attached === msg.id);
+        if (pane) adoptSize(pane, msg.cols, msg.rows);
         return;
+      }
       case "crons":
         crons = msg.crons || [];
         refreshCrons();
@@ -699,7 +872,7 @@
       case "removed":
         live.delete(msg.id);
         refreshCatalogSoon();
-        if (current === msg.id) open(current);
+        if (paneOf(msg.id)) syncPanes(msg.id);
         break;
     }
     render();
@@ -745,45 +918,52 @@
 
   // MARK: Sessions
 
+  /// Brings a session to the active window, or goes to the window that has it. `fromStart`: it is a new process.
   function select(id, fromStart) {
-    if (id !== dictatingTo && recording) cancelDictation();
-    current = id;
-    store.set("session", id);
+    const pane = id && paneOf(id);
+    if (pane) active = pane.index;
+    else if (id) place(active, id);
+    else slots[active] = null;
+    setCurrent(id);
     closeMenu();
     hideError();
     $("app").dataset.view = id ? "terminal" : "list";
-    if (id) open(id, fromStart);
-    else if (attached) { send({ type: "detach", id: attached }); attached = null; }
+    syncPanes(fromStart ? id : undefined);
     render();
+    if (id && activePane().attached) focusTerminal();
   }
 
-  /// Shows a session: live ones attach; stopped ones show their last output if the Mac still has it.
-  function open(id) {
-    if (attached && attached !== id) send({ type: "detach", id: attached });
-    attached = null;
+  /// Shows the session of a window: live ones attach; stopped ones show their last output if the Mac still has it.
+  function open(pane) {
+    const { term, fit, parts } = pane;
+    const id = slots[pane.index];
     if (!live.has(id)) {
-      $("terminal-card").hidden = true;
-      $("empty").hidden = false;
-      render();
+      parts.card.hidden = true;
+      parts.empty.hidden = false;
       return;
     }
-    attached = id;
-    $("terminal-card").hidden = false;
-    $("empty").hidden = true;
-    if (!termOpened) {
-      term.open($("terminal"));
-      termOpened = true;
+    pane.attached = id;
+    parts.card.hidden = false;
+    parts.empty.hidden = true;
+    if (!pane.opened) {
+      term.open(parts.terminal);
+      pane.opened = true;
     }
     term.reset();
-    setForeign(false);
+    setForeign(pane, false);
     fit.fit();
+    // The replay follows the reply. What comes before is that of an earlier attach, left and taken up again
+    // in a moment (one, two, one window): written too, it would show the history twice.
+    const attach = ++pane.attach;
+    pane.ready = false;
     send({ type: "attach", id }, (r) => {
-      if (r.error || attached !== id) return;
+      if (r.error || pane.attached !== id || pane.attach !== attach) return;
+      pane.ready = true;
       if (!isRunning(id)) return;
       // Same nudge as the app: full-screen programs repaint after the replay.
       send({ type: "resize", id, cols: Math.max(term.cols - 1, 2), rows: term.rows });
-      setTimeout(() => attached === id && send({ type: "resize", id, cols: term.cols, rows: term.rows }), 150);
-      focusTerminal();
+      setTimeout(() => pane.attached === id && send({ type: "resize", id, cols: term.cols, rows: term.rows }), 150);
+      if (pane === activePane()) focusTerminal();
     });
   }
 
@@ -798,12 +978,12 @@
   }
 
   function start(id, resume) {
-    command({ type: "start", id, resume, ...gridSize() });
+    command({ type: "start", id, resume, ...gridSize(id) });
     // A worker with no saved conversation stays stopped: its command alone would not repeat its brief.
     for (const w of workerIDs(id)) {
       if (isRunning(w) || !view(w).resumable) continue;
       startedWithParent.add(w);
-      command({ type: "start", id: w, resume: true, ...gridSize() });
+      command({ type: "start", id: w, resume: true, ...gridSize(w) });
     }
   }
 
@@ -1252,29 +1432,143 @@
       }
     }
 
+    shownPanes().forEach(renderPane);
+    renderOpen();
     const v = current && known(current) ? view(current) : null;
-    $("pane-name").textContent = v ? v.title : "";
-    $("pane-status").textContent = v ? `${t(v.status)} · ${projectName(v)}` : "";
-    $("pane-dot").dataset.status = v ? (v.running ? v.status : "exited") : "";
-    $("pane-dot").hidden = !v;
-    $("permission").hidden = !(v && v.permission);
     $("keys").hidden = !(v && v.running && matchMedia("(pointer: coarse)").matches);
-    $("stopped").hidden = !(v && !v.running && v.projectID);
-    $("resume").hidden = !(v && v.resumable);
-    $("restart").textContent = v && v.resumable ? t("startFresh") : t("start");
-    $("restart").className = v && v.resumable ? "secondary" : "primary";
-    $("empty-text").textContent = v && !v.running ? t("stoppedEmpty") : t("empty");
-    $("voice").hidden = !(v && v.running);
-    const pause = $("pause");
-    pause.hidden = !(v && v.running);
-    pause.textContent = v && v.status === "paused" ? t("resume") : t("pause");
-    if (!v) {
-      $("terminal-card").hidden = true;
-      $("empty").hidden = false;
-    }
     document.title = v ? `${v.title} — Terminaly` : "Terminaly";
     renderUsage();
   }
+
+  function renderPane({ index, root, parts }) {
+    const id = slots[index];
+    const v = id && known(id) ? view(id) : null;
+    root.classList.toggle("active", index === active);
+    root.setAttribute("aria-label", v ? v.title : t("empty"));
+    parts.name.textContent = v ? v.title : "";
+    parts.status.textContent = v ? `${t(v.status)} · ${projectName(v)}` : "";
+    parts.dot.dataset.status = v ? (v.running ? v.status : "exited") : "";
+    parts.dot.hidden = !v;
+    parts.permission.hidden = !(v && v.permission);
+    parts.stopped.hidden = !(v && !v.running && v.projectID);
+    parts.resume.hidden = !(v && v.resumable);
+    parts.restart.textContent = v && v.resumable ? t("startFresh") : t("start");
+    parts.restart.className = v && v.resumable ? "secondary" : "primary";
+    parts["empty-text"].textContent = v && !v.running ? t("stoppedEmpty") : t("empty");
+    parts.voice.hidden = !(v && v.running);
+    parts.pause.hidden = !(v && v.running);
+    parts.pause.textContent = v && v.status === "paused" ? t("resume") : t("pause");
+    const many = paneCount() > 1;
+    parts.zoom.hidden = !(v && (many || zoomedFrom));
+    parts.zoom.title = many ? t("zoomWindow") : zoomedFrom ? t("unzoomWindow", { n: zoomedFrom.layout }) : "";
+    parts.zoom.setAttribute("aria-label", parts.zoom.title);
+    parts.zoom.querySelector("path").setAttribute("d", many
+      ? "M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" : "M13 7H9V3M9 7l4.5-4.5M3 9h4v4M7 9l-4.5 4.5");
+    if (!v) {
+      parts.card.hidden = true;
+      parts.empty.hidden = false;
+    }
+  }
+
+  // MARK: Open sessions, on the right
+
+  /// All that are running, of every workspace, by creation: none changes place when its status does.
+  function openSessions() {
+    return [...live.values()].filter((s) => s.running).map((s) => view(s.id))
+      .sort((a, b) => (a.createdAt - b.createdAt) || (a.id < b.id ? -1 : 1));
+  }
+
+  const openRows = new Map();  // id → its button, kept between redraws so that a click is never lost
+
+  function renderOpen() {
+    const list = $("windows-list");
+    const open = openSessions();
+    const ids = new Set(open.map((v) => v.id));
+    for (const [id, row] of openRows) if (!ids.has(id)) { row.remove(); openRows.delete(id); }
+    open.forEach((v, i) => {
+      let row = openRows.get(v.id);
+      if (!row) openRows.set(v.id, row = openRow(v.id));
+      if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null);
+      const [dot, text, short] = row.children;
+      dot.dataset.status = v.status;
+      text.firstChild.textContent = v.title;
+      text.lastChild.textContent = t(v.status);
+      text.lastChild.dataset.status = v.status;
+      short.textContent = initials(v.title);
+      row.title = [v.title, v.activity ? `${t(v.status)} · ${v.activity}` : t(v.status), projectName(v)].join("\n");
+      row.setAttribute("aria-label", `${v.title}, ${t(v.status)}`);
+      row.setAttribute("aria-current", String(v.id === current));
+      row.dataset.shown = String(!!paneOf(v.id));
+    });
+    $("windows-count").textContent = open.length || "";
+    $("windows-none").hidden = !loaded || open.length > 0;
+    for (const b of $("layouts").children) b.setAttribute("aria-pressed", String(Number(b.dataset.layout) === layout));
+  }
+
+  function initials(title) {
+    const words = title.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    return (words.length > 1 ? [...words[0]][0] + [...words[1]][0] : [...(words[0] || title)].slice(0, 2).join("")).toUpperCase();
+  }
+
+  function openRow(id) {
+    const row = el("button", "row");
+    const text = el("span", "row-text");
+    text.append(el("span", "row-title"), el("span", "row-sub"));
+    row.append(el("span", "dot"), text, el("span", "window-short"));
+    row.onclick = () => select(id);
+    row.oncontextmenu = (ev) => {
+      ev.preventDefault();
+      openSessionMenu(id, { x: ev.clientX, y: ev.clientY });
+    };
+    // Dragged to a window it opens there. Not by finger: that scrolls the list.
+    row.onpointerdown = (ev) => {
+      if (ev.button !== 0 || ev.pointerType === "touch") return;
+      const from = { x: ev.clientX, y: ev.clientY };
+      let moving = false, target = null;
+      const move = (e) => {
+        if (!moving && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) return;
+        moving = true;
+        document.body.classList.add("moving");
+        const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".pane");
+        target = panes.find((p) => p.root === over) || null;
+        for (const p of panes) p.root.classList.toggle("drop", p === target);
+      };
+      const end = (e) => {
+        removeEventListener("pointermove", move);
+        removeEventListener("pointerup", end);
+        removeEventListener("pointercancel", end);
+        document.body.classList.remove("moving");
+        for (const p of panes) p.root.classList.remove("drop");
+        if (e.type !== "pointerup" || !target || !isRunning(id)) return;
+        zoomedFrom = null;
+        place(target.index, id);
+        active = target.index;
+        select(id);
+      };
+      addEventListener("pointermove", move);
+      addEventListener("pointerup", end);
+      addEventListener("pointercancel", end);
+    };
+    return row;
+  }
+
+  for (const b of $("layouts").children) {
+    const n = Number(b.dataset.layout);
+    b.title = n === 1 ? t("oneWindow") : t("nWindows", { n });
+    b.setAttribute("aria-label", b.title);
+    b.onclick = () => setLayout(n);
+  }
+
+  function foldWindows(folded) {
+    windowsFolded = folded;
+    $("windows").classList.toggle("folded", folded);
+    const label = t(folded ? "unfoldWindows" : "foldWindows");
+    $("windows-fold").title = label;
+    $("windows-fold").setAttribute("aria-label", label);
+    applySidebarWidth();
+  }
+  $("windows-fold").onclick = () => { foldWindows(!windowsFolded); browserStore.set("windowsFolded", String(windowsFolded)); };
+  foldWindows(windowsFolded);
 
   function toggleFold(key) {
     if (!collapsed.delete(key)) collapsed.add(key);
@@ -1319,6 +1613,7 @@
     const wrap = el("div", isWorker ? "row-wrap worker" : "row-wrap");
     const r = el("button", "row");
     r.setAttribute("aria-current", v.id === current ? "true" : "false");
+    r.dataset.shown = String(!!paneOf(v.id));
     r.dataset.stopped = String(!v.running);
     r.onclick = () => select(v.id);
     r.oncontextmenu = (ev) => {
@@ -2101,7 +2396,7 @@
   // Before xterm sees the key. Ctrl-K belongs to the shell (kill line) while the terminal has the keys.
   document.addEventListener("keydown", (ev) => {
     if (ev.key.toLowerCase() !== "k" || ev.altKey || ev.shiftKey || $("app").hidden) return;
-    const ours = isMac ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey && !$("terminal").contains(document.activeElement);
+    const ours = isMac ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey && !document.activeElement?.closest(".terminal");
     if (!ours) return;
     ev.preventDefault();
     ev.stopPropagation();
@@ -2297,6 +2592,7 @@
     const missing = engineProblem(voiceEngine());
     if (missing) return openVoice(missing);
     const target = dictatingTo = current;
+    activePane().parts.stopped.before($("voice-bar"));  // in the window it is for
     showVoiceBar("listening");
     $("voice-done").focus();
     record((s) => { $("voice-time").textContent = clock(s); }, (blob, problem) => {
@@ -2314,16 +2610,15 @@
   /// Never into a permission dialog (a "1" would answer it), a paused session (its input is dropped) or
   /// another session than the one it was said to: there the text waits in the paste dialog.
   function typeDictated(text, target) {
-    const s = live.get(target);
-    if (attached === target && s?.running && !s.permission && s.status !== "paused") {
-      term.paste(text + " ");  // so that the next one can follow
-      focusTerminal();
+    const s = live.get(target), pane = paneOf(target);
+    if (pane?.attached === target && s?.running && !s.permission && s.status !== "paused") {
+      pane.term.paste(text + " ");  // so that the next one can follow
+      if (pane === activePane()) focusTerminal();
     } else {
       openPaste(text);
     }
   }
 
-  $("voice").onclick = dictate;
   $("voice-done").onclick = () => recording?.stop();
   $("voice-cancel").onclick = () => { cancelDictation(); focusTerminal(); };
   $("voice-bar").onkeydown = (ev) => { if (ev.key === "Escape") { cancelDictation(); focusTerminal(); } };
@@ -2620,7 +2915,7 @@
     $("login").hidden = true;
     $("app").hidden = false;
     $("app").dataset.view = current ? "terminal" : "list";
-    refit();
+    shownPanes().forEach(refit);
   }
 
   $("login-form").onsubmit = (ev) => {
@@ -2665,7 +2960,7 @@
     clearTimeout(statsTimer);
     if (ws) { ws.onopen = ws.onmessage = ws.onclose = null; ws.close(); ws = null; }
     pending.clear();
-    attached = null;
+    for (const pane of panes) pane.attached = null;
   }
 
   /// Leaves nothing of the machine that was shown: what is on screen must be what gets the keys.
@@ -2704,10 +2999,15 @@
     hostUsage = null;
     lastCPU.clear();
     $("usage-summary").textContent = "";
-    if (termOpened) term.reset();
-    setForeign(false);
-    $("terminal-card").hidden = true;
-    $("empty").hidden = false;
+    slots = Array(maxPanes).fill(null);
+    active = 0;
+    zoomedFrom = null;
+    for (const pane of panes) {
+      if (pane.opened) pane.term.reset();
+      setForeign(pane, false);
+      pane.parts.card.hidden = true;
+      pane.parts.empty.hidden = false;
+    }
     showMachine();
     if (!token) return showLogin();
     showApp();
@@ -2734,7 +3034,7 @@
     machines = machines.filter((m) => m.origin !== origin);
     saveMachines();
     switchMachine(home);
-    for (const k of ["token", "session", "workspace", "projectOrder", "collapsed"]) browserStore.set(machineKey(origin, k), null);
+    for (const k of ["token", "session", "windows", "workspace", "projectOrder", "collapsed"]) browserStore.set(machineKey(origin, k), null);
   }
 
   function openAddMachine() {
@@ -2779,13 +3079,6 @@
     $(id).onclick = (ev) => { ev.stopPropagation(); openMachineMenu($(id)); };
   }
 
-  $("back").onclick = () => select(null);
-  // Focusing the terminal pops the on-screen keyboard over the agent's last lines on phones.
-  $("allow").onclick = () => { sendInput(encoder.encode("\r")); focusTerminal(); };
-  $("deny").onclick = () => { sendInput(encoder.encode("\x1b")); focusTerminal(); };
-  $("resume").onclick = () => current && start(current, true);
-  $("restart").onclick = () => current && start(current, false);
-  $("pause").onclick = () => current && togglePause(current);
   const keys = { esc: "\x1b", tab: "\t", up: "\x1b[A", down: "\x1b[B", ctrlc: "\x03", enter: "\r" };
   for (const b of $("keys").querySelectorAll("button[data-key]")) {
     b.onclick = () => sendInput(encoder.encode(keys[b.dataset.key]));
@@ -2803,7 +3096,7 @@
     ev.preventDefault();
     const text = $("paste-text").value;
     $("paste-dialog").close();
-    if (text && attached) term.paste(text);  // bracketed when the program asked for it
+    if (text && activePane().attached) activePane().term.paste(text);  // bracketed when the program asked for it
   };
   // Back from a hidden tab: the socket may have died while the phone slept.
   document.addEventListener("visibilitychange", () => {
