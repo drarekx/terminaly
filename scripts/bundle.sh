@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 CONFIG="${1:-release}"
 VERSION="$(cat VERSION)"
 BUILD="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
-FEED_URL="https://github.com/drarekx/terminaly/releases/latest/download/appcast.xml"
+FEED_URL="https://git.mrdrarek.es/drarek/terminaly/-/releases/permalink/latest/downloads/appcast.xml"
 SU_PUBLIC_KEY="W4VvjKE5SOTxfNFUIxGA+FJrAD24d4rZ0eWhgOm8X1Q="
 
 # Dictation without leaving the Mac: a Rust helper without dependencies (asr/), always optimized.

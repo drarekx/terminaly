@@ -198,7 +198,8 @@ TERMINALY_STATE_DIR=<dir con state.json> TERMINALY_SNAPSHOT_DIR=<out> build/Term
 
 ## Release y auto-update
 
-- Sparkle lee `https://github.com/drarekx/terminaly/releases/latest/download/appcast.xml`. `release.sh` compila, firma el zip con la clave EdDSA del llavero (`sign_update`), genera el appcast, crea el tag, hace push y publica la release con `gh` (zip versionado, `Terminaly.zip` para el instalador y `appcast.xml`).
+- **GitLab y GitHub** (2027-01-02): desde la 0.17.1 Sparkle lee `https://git.mrdrarek.es/drarek/terminaly/-/releases/permalink/latest/downloads/appcast.xml` (el proyecto debe ser público allí: la app baja sin iniciar sesión). Las copias hasta la 0.17.0 leen el de GitHub, así que se publica en los dos, cada appcast con su propio zip. `origin` tiene dos `pushurl` (se configura en cada clon: `git remote set-url --add --push`).
+- `release.sh` compila, firma el zip con la clave EdDSA del llavero (`sign_update`), genera el appcast, crea el tag, hace push y publica la release con `gh` (zip versionado, `Terminaly.zip` para el instalador y `appcast.xml`).
 - `CFBundleVersion` = número de commits (`git rev-list --count HEAD`); `CFBundleShortVersionString` = archivo `VERSION`.
 - Firma de código ad-hoc (no hay Developer ID). Sparkle acepta el cambio de firma porque la clave EdDSA es la misma; **no cambies `SUPublicEDKey`** o las copias instaladas dejarán de actualizarse. La clave privada solo está en el llavero de macOS del autor.
 - `install.sh` usa `pgrep -a`/`pkill -a`: sin `-a` macOS omite a los antecesores y, lanzado desde una sesión de Terminaly, cambiaba los archivos y dejaba corriendo la app vieja.

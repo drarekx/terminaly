@@ -6,7 +6,12 @@
 set -euo pipefail
 
 REPO="drarekx/terminaly"
-URL="${TERMINALY_ZIP_URL:-https://github.com/$REPO/releases/latest/download/Terminaly.zip}"
+GITLAB="https://git.mrdrarek.es/drarek/terminaly/-/releases/permalink/latest/downloads/Terminaly.zip"
+URL="${TERMINALY_ZIP_URL:-$GITLAB}"
+# GitLab may be out of reach from here: GitHub has the same file.
+if [[ -z "${TERMINALY_ZIP_URL:-}" ]] && ! curl -fsSL --connect-timeout 5 -r 0-0 -o /dev/null "$URL" 2>/dev/null; then
+    URL="https://github.com/$REPO/releases/latest/download/Terminaly.zip"
+fi
 INSTALL_CLI=1
 for arg in "$@"; do
     [[ "$arg" == "--no-cli" ]] && INSTALL_CLI=0
