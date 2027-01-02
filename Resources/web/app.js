@@ -56,7 +56,7 @@
       restartingHost: "Restarting the session service…", restartFailed: "The session service could not be restarted",
       confirmStop: "Stop “{title}”? It is working or waiting for your answer. A saved conversation can be resumed later.",
       openSessions: "Open", noneOpen: "Nothing is running.", windowsShown: "Windows on screen", oneWindow: "One window", nWindows: "{n} windows",
-      zoomWindow: "Enlarge this window", unzoomWindow: "Back to {n} windows", foldWindows: "Fold the column", unfoldWindows: "Unfold the column",
+      zoomWindow: "Enlarge this window", unzoomWindow: "Back to {n} windows", peekAgent: "Runs", peekBranch: "Branch", peekSince: "Started", peekUsage: "Usage", foldSidebar: "Fold the list", unfoldSidebar: "Unfold the list", foldWindows: "Fold the column", unfoldWindows: "Unfold the column",
       sidebarWidth: "List width", sidebarWidthHelp: "Drag to change the width of the list. Double-click to restore it.",
       resizedBar: "Sized for another screen", fitHere: "Fit Here",
       resourcesNote: "Pausing stops all CPU use and keeps the session as it is; its memory stays allocated. To free memory, stop the session: Claude conversations can be resumed later.",
@@ -162,7 +162,7 @@
       restartingHost: "Reiniciando el servicio de sesiones…", restartFailed: "No se pudo reiniciar el servicio de sesiones",
       confirmStop: "¿Detener «{title}»? Está trabajando o esperando tu respuesta. Si tiene conversación guardada, se puede reanudar después.",
       openSessions: "Abiertas", noneOpen: "No hay nada en marcha.", windowsShown: "Ventanas en pantalla", oneWindow: "Una ventana", nWindows: "{n} ventanas",
-      zoomWindow: "Ampliar esta ventana", unzoomWindow: "Volver a {n} ventanas", foldWindows: "Plegar la columna", unfoldWindows: "Desplegar la columna",
+      zoomWindow: "Ampliar esta ventana", unzoomWindow: "Volver a {n} ventanas", peekAgent: "Ejecuta", peekBranch: "Rama", peekSince: "Arrancó", peekUsage: "Consumo", foldSidebar: "Plegar la lista", unfoldSidebar: "Desplegar la lista", foldWindows: "Plegar la columna", unfoldWindows: "Desplegar la columna",
       sidebarWidth: "Ancho de la lista", sidebarWidthHelp: "Arrastra para cambiar el ancho de la lista. Doble clic para restaurarlo.",
       resizedBar: "Ajustado a otra pantalla", fitHere: "Ajustar aquí",
       resourcesNote: "Pausar detiene todo el uso de CPU y deja la sesión tal cual; la memoria sigue ocupada. Para liberarla, detén la sesión: las conversaciones de Claude se pueden reanudar después.",
@@ -597,16 +597,29 @@
   // The terminal keeps at least 360 px; a narrower window shrinks the list but not the width kept.
   const sidebarMax = () => Math.max(sidebarMin, Math.min(600, innerWidth - windowsWidth() - 360));
   let sidebarWidth = Number(browserStore.get("sidebarWidth")) || sidebarDefault;
+  let sidebarFolded = browserStore.get("sidebarFolded") === "true";
   const shownSidebarWidth = () => Math.round(Math.min(sidebarMax(), Math.max(sidebarMin, sidebarWidth)));
   const resizer = $("sidebar-resizer");
   function applySidebarWidth() {
     const width = shownSidebarWidth();
-    $("app").style.setProperty("--sidebar-width", `${width}px`);
+    $("app").style.setProperty("--sidebar-width", `${sidebarFolded ? 57 : width}px`);
     $("app").style.setProperty("--windows-width", `${windowsWidth()}px`);
     resizer.setAttribute("aria-valuemin", sidebarMin);
     resizer.setAttribute("aria-valuemax", sidebarMax());
     resizer.setAttribute("aria-valuenow", width);
   }
+  function foldSidebar(folded) {
+    sidebarFolded = folded;
+    browserStore.set("sidebarFolded", folded ? "true" : null);
+    $("sidebar").classList.toggle("folded", folded);
+    const label = t(folded ? "unfoldSidebar" : "foldSidebar");
+    $("sidebar-fold").title = label;
+    $("sidebar-fold").setAttribute("aria-label", label);
+    applySidebarWidth();
+  }
+  $("sidebar-fold").onclick = () => foldSidebar(!sidebarFolded);
+  foldSidebar(sidebarFolded);
+
   function setSidebarWidth(width) {
     sidebarWidth = width;
     applySidebarWidth();
@@ -1104,7 +1117,10 @@
     b.title = waiting ? `${name} — ${t("nNeedInput", { n: waiting })}` : name;
     b.setAttribute("aria-label", b.title);
     if (waiting) b.append(el("span", "space-badge", String(waiting)));
-    b.onclick = () => showWorkspace(space ? space.id : "");
+    b.onclick = () => {
+      if (sidebarFolded) foldSidebar(false);  // to see what is in it
+      showWorkspace(space ? space.id : "");
+    };
     return b;
   }
 
@@ -1492,18 +1508,81 @@
       const [dot, text, short] = row.children;
       dot.dataset.status = v.status;
       text.firstChild.textContent = v.title;
-      text.lastChild.textContent = t(v.status);
-      text.lastChild.dataset.status = v.status;
+      const [status, project] = text.lastChild.children;
+      status.textContent = t(v.status);
+      status.dataset.status = v.status;
+      project.textContent = ` · ${projectName(v)}`;
       short.textContent = initials(v.title);
-      row.title = [v.title, v.activity ? `${t(v.status)} · ${v.activity}` : t(v.status), projectName(v)].join("\n");
-      row.setAttribute("aria-label", `${v.title}, ${t(v.status)}`);
+      row.title = windowsFolded ? "" : [v.title, v.activity ? `${t(v.status)} · ${v.activity}` : t(v.status), projectName(v)].join("\n");
+      row.setAttribute("aria-label", `${v.title}, ${t(v.status)}, ${projectName(v)}`);
       row.setAttribute("aria-current", String(v.id === current));
       row.dataset.shown = String(!!paneOf(v.id));
     });
+    if (peeked) fillPeek();
     $("windows-count").textContent = open.length || "";
     $("windows-none").hidden = !loaded || open.length > 0;
     for (const b of $("layouts").children) b.setAttribute("aria-pressed", String(Number(b.dataset.layout) === layout));
   }
+
+  // Folded, a row is two letters: pointing at it shows a card with the rest.
+  let peeked = null;   // the session in the card
+  let peekTimer = null;
+
+  function peek(id) {
+    clearTimeout(peekTimer);
+    if (!windowsFolded) return;
+    // At once when going from a row to the next one.
+    peekTimer = setTimeout(() => { peeked = id; fillPeek(); }, peeked ? 0 : 150);
+  }
+  function hidePeek() {
+    clearTimeout(peekTimer);
+    peeked = null;
+    $("peek").hidden = true;
+  }
+
+  function fillPeek() {
+    const row = openRows.get(peeked);
+    if (!row || !windowsFolded) return hidePeek();
+    const v = view(peeked), info = live.get(peeked), used = usage.get(peeked);
+    const space = catalog.workspaces.find((w) => w.id === catalog.projects.find((p) => p.id === v.projectID)?.workspaceID);
+    const project = el("div", "peek-project");
+    if (space) {
+      const badge = tinted(el("span", "space-icon"), space.color);
+      badge.innerHTML = spaceIcon(space.symbol);
+      project.append(badge);
+    }
+    project.append(el("span", null, projectName(v)));
+    const status = el("div", "peek-status");
+    status.dataset.status = v.status;
+    const dot = el("span", "dot");
+    dot.dataset.status = v.status;
+    status.append(dot, el("span", null, v.permission ? t("permission") : t(v.status)));
+    const facts = el("dl", "peek-facts");
+    const fact = (key, value) => { if (value) facts.append(el("dt", null, t(key)), el("dd", null, value)); };
+    fact("peekAgent", (info.command || t("shell")).trim().split(/\s+/)[0].split("/").pop());
+    fact("peekBranch", info.branch);
+    fact("peekSince", agoText(info.createdAt));
+    fact("peekUsage", used && `${fmtMemory(used.memory)} · CPU ${fmtCPU(used.cpu)}`);
+    const card = $("peek");
+    card.replaceChildren(project, el("div", "peek-title", v.title), status);
+    if (v.activity) card.append(el("div", "peek-activity", v.activity));
+    card.append(facts);
+    card.hidden = false;
+    const at = row.getBoundingClientRect(), middle = at.top + at.height / 2;
+    const top = Math.max(8, Math.min(innerHeight - card.offsetHeight - 8, middle - card.offsetHeight / 2));
+    card.style.top = `${top}px`;
+    card.style.right = `${innerWidth - at.left + 12}px`;
+    card.style.setProperty("--tip", `${middle - top}px`);
+  }
+
+  /// "2 hours ago", from the host's seconds since 2001.
+  function agoText(seconds) {
+    if (!seconds) return "";
+    const minutes = Math.max(0, Math.round((Date.now() / 1000 - 978307200 - seconds) / 60));
+    const [n, unit] = minutes < 1 ? [0, "second"] : minutes < 60 ? [minutes, "minute"] : minutes < 1440 ? [Math.floor(minutes / 60), "hour"] : [Math.floor(minutes / 1440), "day"];
+    return new Intl.RelativeTimeFormat(lang, { numeric: unit === "day" || !n ? "auto" : "always" }).format(-n, unit);
+  }
+  $("windows-list").addEventListener("scroll", hidePeek, { passive: true });
 
   function initials(title) {
     const words = title.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -1513,11 +1592,18 @@
   function openRow(id) {
     const row = el("button", "row");
     const text = el("span", "row-text");
-    text.append(el("span", "row-title"), el("span", "row-sub"));
+    const sub = el("span", "row-sub");
+    sub.append(el("span"), el("span"));
+    text.append(el("span", "row-title"), sub);
     row.append(el("span", "dot"), text, el("span", "window-short"));
     row.onclick = () => select(id);
+    row.onpointerenter = (ev) => { if (ev.pointerType !== "touch" && !ev.buttons) peek(id); };
+    row.onpointerleave = hidePeek;
+    row.onfocus = () => { if (row.matches(":focus-visible")) peek(id); };
+    row.onblur = hidePeek;
     row.oncontextmenu = (ev) => {
       ev.preventDefault();
+      hidePeek();
       openSessionMenu(id, { x: ev.clientX, y: ev.clientY });
     };
     // Dragged to a window it opens there. Not by finger: that scrolls the list.
@@ -1528,6 +1614,7 @@
       const move = (e) => {
         if (!moving && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) return;
         moving = true;
+        hidePeek();
         document.body.classList.add("moving");
         const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".pane");
         target = panes.find((p) => p.root === over) || null;
@@ -1561,13 +1648,14 @@
 
   function foldWindows(folded) {
     windowsFolded = folded;
+    hidePeek();
     $("windows").classList.toggle("folded", folded);
     const label = t(folded ? "unfoldWindows" : "foldWindows");
     $("windows-fold").title = label;
     $("windows-fold").setAttribute("aria-label", label);
     applySidebarWidth();
   }
-  $("windows-fold").onclick = () => { foldWindows(!windowsFolded); browserStore.set("windowsFolded", String(windowsFolded)); };
+  $("windows-fold").onclick = () => { foldWindows(!windowsFolded); render(); browserStore.set("windowsFolded", String(windowsFolded)); };
   foldWindows(windowsFolded);
 
   function toggleFold(key) {
@@ -2365,6 +2453,7 @@
     const unfolded = [key, `ws:${g.workspaceID || ""}`].filter((k) => collapsed.delete(k));
     if (unfolded.length) store.set("collapsed", JSON.stringify([...collapsed]));
     if (row.session) { select(row.session.id); focusTerminal(); return; }
+    if (sidebarFolded) foldSidebar(false);
     // On a phone the list is behind the open session.
     if (getComputedStyle($("sidebar")).display === "none") select(null); else render();
     const head = [...document.querySelectorAll("#sessions .group")].find((h) => h.dataset.key === key);
@@ -2807,6 +2896,7 @@
   }
 
   function renderUsage() {
+    if (peeked) fillPeek();
     const running = [...live.values()].filter((s) => s.running);
     const { memory, cpu } = totals();
     const n = running.length;

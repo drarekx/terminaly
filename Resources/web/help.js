@@ -27,6 +27,7 @@
         ] },
         { only: "mac", ul: [
           "To make the list wider or narrower, drag the line between it and the terminal. Double-click the line to restore it.",
+          "The button at the foot of the list folds it to the workspace icons; click one to open the list there.",
           "**+** in the header adds a project: a folder on the Mac, in the workspace shown here. Renaming and removing projects is in the Mac app.",
         ] },
         { h: "Workspaces" },
@@ -46,7 +47,7 @@
           "The buttons at the top of the column show one, two or four windows. Click a window to make it the active one.",
           "Drag a session from the column onto a window to open it there. If it was already on screen, the two swap.",
           "The arrows button in a window's header enlarges it alone; press it again to bring the others back.",
-          "The button at the foot of the column folds it to initials.",
+          "The button at the foot of the column folds it to initials. Point at one to see its project, what it is doing, its branch and what it uses.",
           "A session has one size for every screen: in two or four windows it is narrower in the Mac app too, until you go back to it there.",
         ] },
         { only: "mac", h: "Several machines" },
@@ -285,6 +286,7 @@
         ] },
         { only: "mac", ul: [
           "Para ensanchar o estrechar la lista, arrastra la línea que la separa del terminal. Doble clic en la línea la restaura.",
+          "El botón del pie de la lista la pliega y deja los iconos de los espacios; haz clic en uno para abrir la lista ahí.",
           "El **+** de la cabecera añade un proyecto: una carpeta del Mac, en el espacio que se ve aquí. Renombrar y quitar proyectos se hace en la app del Mac.",
         ] },
         { h: "Espacios de trabajo" },
@@ -304,7 +306,7 @@
           "Los botones de arriba de la columna enseñan una, dos o cuatro ventanas. Haz clic en una ventana para que sea la activa.",
           "Arrastra una sesión de la columna hasta una ventana para abrirla ahí. Si ya estaba en pantalla, las dos se cambian el sitio.",
           "El botón de las flechas de la cabecera de una ventana la amplía a ella sola; púlsalo otra vez para recuperar las demás.",
-          "El botón del pie de la columna la pliega y deja las iniciales.",
+          "El botón del pie de la columna la pliega y deja las iniciales. Pon el ratón encima de una para ver su proyecto, lo que hace, su rama y lo que gasta.",
           "Una sesión tiene un solo tamaño para todas las pantallas: en dos o cuatro ventanas también se ve más estrecha en la app del Mac, hasta que vuelvas a ella allí.",
         ] },
         { only: "mac", h: "Varias máquinas" },
