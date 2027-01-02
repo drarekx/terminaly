@@ -24,6 +24,8 @@
         ] },
         { only: "server", ul: [
           "**+** in the header adds a project: a folder on the server, in the workspace shown here. The **…** of a project removes it (the folder is not touched).",
+          "To make the list wider or narrower, drag the line between it and the terminal. Double-click the line to restore it.",
+          "The button at the foot of the list folds it to the workspace icons; click one to open the list there.",
         ] },
         { only: "mac", ul: [
           "To make the list wider or narrower, drag the line between it and the terminal. Double-click the line to restore it.",
@@ -40,16 +42,16 @@
         ] },
         { only: "server", p: "To rename a workspace, change its color or icon, or delete it, open it and use the **…** next to its name (or right-click its icon). Deleting it moves its projects to the one beside it." },
         { only: "mac", p: "Renaming, restyling and deleting a workspace is in the Mac app." },
-        { only: "mac", h: "Several windows" },
-        { only: "mac", p: "On a computer, the **Open** column on the right has every running session, from any workspace, always in the same order. Those on screen are highlighted." },
-        { only: "mac", ul: [
+        { h: "Several windows" },
+        { p: "On a computer, the **Open** column on the right has every running session, from any workspace, always in the same order. Those on screen are highlighted." },
+        { ul: [
           "Click one to bring it to the active window, the one with the colored border.",
           "The buttons at the top of the column show one, two or four windows. Click a window to make it the active one.",
           "Drag a session from the column onto a window to open it there. If it was already on screen, the two swap.",
           "The arrows button in a window's header enlarges it alone; press it again to bring the others back.",
           "The button at the foot of the column folds it to initials. Point at one to see its project, what it is doing, its branch and what it uses.",
-          "A session has one size for every screen: in two or four windows it is narrower in the Mac app too, until you go back to it there.",
         ] },
+        { only: "mac", p: "A session has one size for every screen: in two or four windows it is narrower in the Mac app too, until you go back to it there." },
         { only: "mac", h: "Several machines" },
         { only: "mac", p: "With Terminaly on more than one Mac, one page can show them all, one at a time. Open the menu at the top left (**Terminaly**) and choose **Add machine…**:" },
         { only: "mac", ul: [
@@ -147,6 +149,7 @@
           ["tly skill install", "The swarm skill."],
           ["tly notify set 'CMD'", "Run a command when a session needs input or finishes a turn."],
           ["tly web status", "The address and access token of this page."],
+          ["tly web access", "Passkeys and signed-in browsers."],
         ] },
         { h: "See and start" },
         { keys: [
@@ -265,8 +268,9 @@
         { only: "server", code: "sudo systemctl restart tly" },
         { only: "mac", h: "Nothing responds, or after an update" },
         { only: "mac", p: "Restart the session service: **Restart Session Service…** in the resources panel (the memory and CPU button below the list), or in the Mac app, **Settings → General → Restart Session Host…**. It asks first, stops every session and resumes the agents that have a saved conversation. A service that is hung can only be replaced from the Mac app." },
-        { only: "mac", h: "Ask for a passkey to sign in" },
+        { h: "Ask for a passkey to sign in" },
         { only: "mac", p: "Open this page over HTTPS, at an address with a name, and choose **Passkeys…** in the menu of its title. From the first one on, signing in needs the password and Face ID, Touch ID or a security key, every 30 days in each browser, and addresses without a passkey stop working. In the Mac app, **Settings → Web** lists the passkeys and the signed-in browsers, signs any of them out and can allow one sign-in without passkey for a new device." },
+        { only: "server", p: "Open this page over HTTPS, at an address with a name, and choose **Passkeys…** in the menu of its title. From the first one on, signing in needs the password and Face ID, Touch ID or a security key, every 30 days in each browser, and addresses without a passkey stop working. On the server, `tly web access` lists the passkeys and the signed-in browsers, `tly web revoke` removes one and `tly web allow-one` lets a new device in once without passkey." },
         { note: "This page is plain HTTP, without encryption: use it only on your own network or through a VPN. Never expose its port to the internet. Anyone with the token can use your sessions." },
       ] },
     ],
@@ -285,6 +289,8 @@
         ] },
         { only: "server", ul: [
           "El **+** de la cabecera añade un proyecto: una carpeta del servidor, en el espacio que se ve aquí. El **…** de un proyecto lo quita (la carpeta no se toca).",
+          "Para ensanchar o estrechar la lista, arrastra la línea que la separa del terminal. Doble clic en la línea la restaura.",
+          "El botón del pie de la lista la pliega y deja los iconos de los espacios; haz clic en uno para abrir la lista ahí.",
         ] },
         { only: "mac", ul: [
           "Para ensanchar o estrechar la lista, arrastra la línea que la separa del terminal. Doble clic en la línea la restaura.",
@@ -301,16 +307,16 @@
         ] },
         { only: "server", p: "Para renombrar un espacio, cambiar su color o su icono, o eliminarlo, ábrelo y usa el **…** junto a su nombre (o clic derecho en su icono). Al eliminarlo, sus proyectos pasan al espacio de al lado." },
         { only: "mac", p: "Renombrar, cambiar el aspecto y eliminar un espacio se hace en la app del Mac." },
-        { only: "mac", h: "Varias ventanas" },
-        { only: "mac", p: "En un ordenador, la columna **Abiertas** de la derecha tiene todas las sesiones en marcha, de cualquier espacio, siempre en el mismo orden. Las que están en pantalla salen resaltadas." },
-        { only: "mac", ul: [
+        { h: "Varias ventanas" },
+        { p: "En un ordenador, la columna **Abiertas** de la derecha tiene todas las sesiones en marcha, de cualquier espacio, siempre en el mismo orden. Las que están en pantalla salen resaltadas." },
+        { ul: [
           "Haz clic en una para llevarla a la ventana activa, la del borde de color.",
           "Los botones de arriba de la columna enseñan una, dos o cuatro ventanas. Haz clic en una ventana para que sea la activa.",
           "Arrastra una sesión de la columna hasta una ventana para abrirla ahí. Si ya estaba en pantalla, las dos se cambian el sitio.",
           "El botón de las flechas de la cabecera de una ventana la amplía a ella sola; púlsalo otra vez para recuperar las demás.",
           "El botón del pie de la columna la pliega y deja las iniciales. Pon el ratón encima de una para ver su proyecto, lo que hace, su rama y lo que gasta.",
-          "Una sesión tiene un solo tamaño para todas las pantallas: en dos o cuatro ventanas también se ve más estrecha en la app del Mac, hasta que vuelvas a ella allí.",
         ] },
+        { only: "mac", p: "Una sesión tiene un solo tamaño para todas las pantallas: en dos o cuatro ventanas también se ve más estrecha en la app del Mac, hasta que vuelvas a ella allí." },
         { only: "mac", h: "Varias máquinas" },
         { only: "mac", p: "Con Terminaly en más de un Mac, una sola página puede enseñarlos todos, uno cada vez. Abre el menú de arriba a la izquierda (**Terminaly**) y elige **Añadir máquina…**:" },
         { only: "mac", ul: [
@@ -408,6 +414,7 @@
           ["tly skill install", "La skill de swarm."],
           ["tly notify set 'CMD'", "Ejecuta un comando cuando una sesión pide respuesta o acaba un turno."],
           ["tly web status", "La dirección y el token de acceso de esta página."],
+          ["tly web access", "Passkeys y navegadores con la sesión abierta."],
         ] },
         { h: "Ver y arrancar" },
         { keys: [
@@ -526,8 +533,9 @@
         { only: "server", code: "sudo systemctl restart tly" },
         { only: "mac", h: "Nada responde, o tras una actualización" },
         { only: "mac", p: "Reinicia el servicio de sesiones: **Reiniciar el servicio de sesiones…** en el panel de recursos (el botón de memoria y CPU bajo la lista), o en la app del Mac, **Ajustes → General → Reiniciar el servicio de sesiones…**. Pregunta antes, detiene todas las sesiones y reanuda los agentes que tienen conversación guardada. Un servicio colgado solo se puede sustituir desde la app del Mac." },
-        { only: "mac", h: "Pedir una passkey para entrar" },
+        { h: "Pedir una passkey para entrar" },
         { only: "mac", p: "Abre esta página por HTTPS, en una dirección con nombre, y elige **Passkeys…** en el menú de su título. Desde la primera, para entrar hacen falta la contraseña y Face ID, Touch ID o una llave de seguridad, cada 30 días en cada navegador, y las direcciones sin passkey dejan de funcionar. En la app del Mac, **Ajustes → Web** enseña las passkeys y los navegadores con la sesión abierta, cierra la de cualquiera y puede permitir una entrada sin passkey para un dispositivo nuevo." },
+        { only: "server", p: "Abre esta página por HTTPS, en una dirección con nombre, y elige **Passkeys…** en el menú de su título. Desde la primera, para entrar hacen falta la contraseña y Face ID, Touch ID o una llave de seguridad, cada 30 días en cada navegador, y las direcciones sin passkey dejan de funcionar. En el servidor, `tly web access` lista las passkeys y los navegadores con la sesión abierta, `tly web revoke` quita una y `tly web allow-one` deja entrar una vez sin passkey a un dispositivo nuevo." },
         { note: "Esta página es HTTP sin cifrar: úsala solo en tu propia red o por VPN. Nunca expongas su puerto a internet. Cualquiera con el token puede usar tus sesiones." },
       ] },
     ],
