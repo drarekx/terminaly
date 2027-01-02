@@ -58,6 +58,8 @@ struct AppCommands: Commands {
                 if let p = store.presets.first { store.newSession(preset: p) }
             }
             .keyboardShortcut("t")
+            Button("Terminal in Home Folder") { store.newHomeShell() }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
             Button("Add Project…") { store.addProjectWithPanel() }
                 .keyboardShortcut("o")
             Button("New Project…") { store.newProjectWithPanel() }

@@ -192,6 +192,9 @@ try:
           len(after.get("projects", [])) == 2 and len(notes().get("projects", [])) == 1)
     ws.send(json.dumps({"type": "new", "projectID": mine[0]["id"] if mine else "", "presetID": "default-shell"})); made = text("started")
     check("a session starts in the project just added", not made.get("error") and daemon_list().get(made.get("id"), {}).get("cwd") == extra)
+    ws.send(json.dumps({"type": "new", "home": True})); made = text("started")
+    check("a shell starts in the home folder, in no project",
+          not made.get("error") and daemon_list().get(made.get("id"), {}).get("cwd") == cat.get("home") == os.path.expanduser("~"))
     check("the catalog lets the page manage workspaces", cat.get("spaces") is True)
     ws.send(json.dumps({"type": "addWorkspace", "name": "  "}))
     check("a workspace without a name is refused", bool(text("workspaceAdded").get("error")) and not notes().get("workspaces"))

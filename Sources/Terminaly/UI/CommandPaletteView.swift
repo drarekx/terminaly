@@ -33,6 +33,8 @@ struct CommandPaletteView: View {
             all.append(Item(id: "s\(s.id)", title: s.title, subtitle: "\(ws)\(project)",
                             symbol: s.symbol, status: s.status) { store.show(s.id) })
         }
+        all.append(Item(id: "home-shell", title: String(localized: "Terminal in Home Folder"), subtitle: "~",
+                        symbol: "terminal") { store.newHomeShell() })
         for p in store.visibleProjects {
             for preset in store.presets {
                 all.append(Item(id: "n\(p.id)\(preset.id)", title: String(localized: "New \(preset.label)"), subtitle: p.name,

@@ -63,6 +63,7 @@ enum HelpContent {
                 "**Workspace**: a set of projects with its own color and pane layout. Switch between them with the dots at the bottom of the sidebar.",
                 "**Project**: a folder on your Mac. Add one with **⌘O**.",
                 "**Session**: one agent or shell running in a project's folder. Start one with **⌘T** or the **+** next to the project.",
+                "**No project**: **⇧⌘T** opens a terminal in your home folder that belongs to no project. Those are listed last, in every workspace.",
             ]),
             .heading("First steps"),
             .bullets([
@@ -168,6 +169,7 @@ enum HelpContent {
             .heading("Sessions"),
             .keys([
                 ["⌘T", "New session with the first preset."],
+                ["⇧⌘T", "Terminal in your home folder, in no project."],
                 ["⌘K", "Command palette: every action, by name."],
                 ["⌘]  ⌘[", "Next and previous session."],
                 ["⌘J", "Next session that needs an answer."],
@@ -304,7 +306,7 @@ enum HelpContent {
                 "On a computer, see one, two or four sessions at once. The **Open** column on the right has every running session: click one to open it in the active window, or drag it onto another.",
                 "Allow or deny permissions.",
                 "Start, stop, pause, restart and resume sessions.",
-                "Add a project (the **+** at the top) and delete a session (its menu; it asks first). The app applies it at once, or when it next opens.",
+                "Add a project or open a terminal in your home folder (the **+** at the top), and delete a session (its menu; it asks first). The app applies it at once, or when it next opens.",
                 "Switch MCP servers for a Claude session.",
                 "See memory and CPU per session.",
                 "Dictate into a session with the microphone button: while it listens, choose OpenRouter (needs a key) or TinyASR (free, on this Mac, after a 34 MB download). Settings: **…** on a running session, **Voice Dictation…**. Browsers only allow the microphone over HTTPS or at `http://localhost:7878` on this Mac.",
@@ -343,6 +345,7 @@ enum HelpContent {
                 "**Espacio de trabajo**: un grupo de proyectos con su color y su distribución de paneles. Cambia de uno a otro con los puntos del pie de la barra lateral.",
                 "**Proyecto**: una carpeta de tu Mac. Añade uno con **⌘O**.",
                 "**Sesión**: un agente o una shell en la carpeta de un proyecto. Abre una con **⌘T** o con el **+** del proyecto.",
+                "**Sin proyecto**: **⇧⌘T** abre un terminal en tu carpeta de usuario que no pertenece a ningún proyecto. Salen al final, en todos los espacios.",
             ]),
             .heading("Para empezar"),
             .bullets([
@@ -448,6 +451,7 @@ enum HelpContent {
             .heading("Sesiones"),
             .keys([
                 ["⌘T", "Nueva sesión con el primer preset."],
+                ["⇧⌘T", "Terminal en tu carpeta de usuario, sin proyecto."],
                 ["⌘K", "Paleta de comandos: todas las acciones, por nombre."],
                 ["⌘]  ⌘[", "Sesión siguiente y anterior."],
                 ["⌘J", "Siguiente sesión que pide respuesta."],
@@ -584,7 +588,7 @@ enum HelpContent {
                 "En un ordenador, ver una, dos o cuatro sesiones a la vez. La columna **Abiertas** de la derecha tiene todas las que están en marcha: haz clic en una para abrirla en la ventana activa, o arrástrala a otra.",
                 "Permitir o denegar permisos.",
                 "Iniciar, detener, pausar, reiniciar y reanudar sesiones.",
-                "Añadir un proyecto (el **+** de arriba) y eliminar una sesión (su menú; pregunta antes). La app lo aplica al momento, o cuando se abra.",
+                "Añadir un proyecto o abrir un terminal en tu carpeta de usuario (el **+** de arriba), y eliminar una sesión (su menú; pregunta antes). La app lo aplica al momento, o cuando se abra.",
                 "Encender y apagar servidores MCP de una sesión de Claude.",
                 "Ver memoria y CPU por sesión.",
                 "Dictar en una sesión con el botón del micrófono: mientras escucha, elige OpenRouter (necesita una clave) o TinyASR (gratis, en este Mac, tras descargar 34 MB). Ajustes: **…** en una sesión en marcha, **Dictado por voz…**. Los navegadores solo permiten el micrófono por HTTPS o en `http://localhost:7878` en este Mac.",

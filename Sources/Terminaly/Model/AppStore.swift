@@ -155,6 +155,7 @@ final class AppStore {
         if let p = projects.first(where: { $0.path == info.cwd }) { return p }
         if let path = info.projectPath { return addProject(at: URL(fileURLWithPath: path)) }
         if let s = sessions.first(where: { $0.worktreePath == info.cwd }), let p = project(s.projectID) { return p }
+        if info.cwd == Project.home.path { return .home }
         return addProject(at: URL(fileURLWithPath: info.cwd))
     }
 
@@ -167,7 +168,7 @@ final class AppStore {
 
     func project(_ id: UUID?) -> Project? {
         guard let id else { return nil }
-        return projects.first { $0.id == id }
+        return id == Project.home.id ? .home : projects.first { $0.id == id }
     }
 
     func sessions(in project: Project, archived: Bool = false) -> [Session] {
@@ -200,7 +201,7 @@ final class AppStore {
     }
 
     var archivedSessions: [Session] {
-        let ids = Set(visibleProjects.map(\.id))
+        let ids = Set((visibleProjects + [.home]).map(\.id))
         return sessions.filter { $0.archived && ids.contains($0.projectID) }
     }
 
@@ -320,6 +321,11 @@ final class AppStore {
         show(s.id)
         scheduleSave()
         return s
+    }
+
+    /// A shell in the user's home folder, in no project.
+    func newHomeShell() {
+        newSession(preset: Preset(label: "Shell", command: "", symbol: "terminal"), in: .home)
     }
 
     /// Shows a session: focuses its pane if visible, otherwise puts it in the focused pane.
@@ -482,7 +488,7 @@ final class AppStore {
 
     /// Selects the next/previous visible session in sidebar order.
     func cycleSession(by offset: Int) {
-        let order = visibleProjects.flatMap { sidebarSessions(in: $0) }.map(\.session.id)
+        let order = (visibleProjects + [.home]).flatMap { sidebarSessions(in: $0) }.map(\.session.id)
         guard !order.isEmpty else { return }
         let i = selectedSessionID.flatMap { order.firstIndex(of: $0) } ?? -offset
         show(order[(i + offset + order.count) % order.count])
@@ -491,7 +497,7 @@ final class AppStore {
     /// Every non-archived session in sidebar order across all workspaces. Workers of a collapsed
     /// parent are included: a folded worker waiting for input must still be reachable.
     private var allSessionsInSidebarOrder: [Session] {
-        workspaces.flatMap { projects(in: $0) }.flatMap { p in
+        (workspaces.flatMap { projects(in: $0) } + [.home]).flatMap { p in
             sidebarSessions(in: p).flatMap { entry in
                 [entry.session] + (entry.session.workersCollapsed == true ? workers(of: entry.session.id) : [])
             }
@@ -1036,7 +1042,7 @@ extension AppStore {
     func restoreLayoutBeforeSwarm() {
         guard let wid = selectedWorkspaceID, var kept = layoutsBeforeSwarm.removeValue(forKey: wid) else { return }
         for sid in kept.sessionIDs {
-            if let s = session(sid), !s.archived, workspace(of: sid)?.id == wid { continue }
+            if let s = session(sid), !s.archived, s.projectID == Project.home.id || workspace(of: sid)?.id == wid { continue }
             kept = kept.clearing(sid)
         }
         layout = kept

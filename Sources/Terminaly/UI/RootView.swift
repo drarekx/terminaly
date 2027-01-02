@@ -138,6 +138,8 @@ struct RootView: View {
                         MenuDivider()
                         SandboxPresetRows(project: project)
                     }
+                    MenuDivider()
+                    HomeShellRow()
                 }
                 .buttonStyle(IconButtonStyle(size: 28))
                 .help("Choose preset")

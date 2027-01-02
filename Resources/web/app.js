@@ -31,7 +31,7 @@
       starting: "Starting", working: "Working", idle: "Ready", needsInput: "Needs input", paused: "Paused", exited: "Exited",
       stopped: "Stopped", shell: "Shell", workspace: "Workspace", allWorkspaces: "All workspaces", workspaces: "Workspaces",
       newWorkspace: "New workspace", workspaceName: "Name", workspaceIcon: "Icon", workspaceColor: "Color", create: "Create",
-      moveToWorkspace: "Move to workspace", otherFolders: "Other folders", nNeedInput: "{n} need input",
+      addNew: "New terminal or project", homeShell: "Terminal in your home folder", noProject: "No project", moveToWorkspace: "Move to workspace", otherFolders: "Other folders", nNeedInput: "{n} need input",
       emptyWorkspace: "No projects in this workspace. Add one with the + button above, or move one here from its … menu.",
       oneProject: "1 project", nProjects: "{n} projects", nRunning: "{n} running",
       blue: "Blue", purple: "Purple", pink: "Pink", red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", gray: "Gray",
@@ -137,7 +137,7 @@
       starting: "Arrancando", working: "Trabajando", idle: "Listo", needsInput: "Pide respuesta", paused: "En pausa", exited: "Terminado",
       stopped: "Detenida", shell: "Shell", workspace: "Espacio de trabajo", allWorkspaces: "Todos los espacios", workspaces: "Espacios de trabajo",
       newWorkspace: "Nuevo espacio", workspaceName: "Nombre", workspaceIcon: "Icono", workspaceColor: "Color", create: "Crear",
-      moveToWorkspace: "Mover al espacio", otherFolders: "Otras carpetas", nNeedInput: "{n} piden respuesta",
+      addNew: "Nuevo terminal o proyecto", homeShell: "Terminal en tu carpeta de usuario", noProject: "Sin proyecto", moveToWorkspace: "Mover al espacio", otherFolders: "Otras carpetas", nNeedInput: "{n} piden respuesta",
       emptyWorkspace: "No hay proyectos en este espacio. Añade uno con el botón + de arriba o trae uno desde su menú «…».",
       oneProject: "1 proyecto", nProjects: "{n} proyectos", nRunning: "{n} en marcha",
       blue: "Azul", purple: "Morado", pink: "Rosa", red: "Rojo", orange: "Naranja", yellow: "Amarillo", green: "Verde", gray: "Gris",
@@ -324,7 +324,12 @@
     const at = (k) => { const i = projectOrder.indexOf(k); return i < 0 ? Infinity : i; };
     return keys.map((k, i) => [k, i]).sort((a, b) => (at(a[0]) - at(b[0])) || (a[1] - b[1])).map((p) => p[0]);
   };
-  const groupKey = (g) => g.id || `cwd:${g.items[0]?.cwd || g.name}`;
+  // Sessions in no project, in the home folder: the app saves them with this project.
+  const noProjectID = "00000000-0000-0000-0000-000000000000";
+  const inHome = (v) => v.projectID === noProjectID
+    || (!v.projectID && !!catalog.home && v.cwd === catalog.home && !catalog.projects.some((p) => p.path === v.cwd));
+  const groupKeyOf = (v) => (inHome(v) ? "home" : v.projectID || `cwd:${v.cwd}`);
+  const groupKey = (g) => g.home ? "home" : g.id || `cwd:${g.items[0]?.cwd || g.name}`;
   let allGroupKeys = [];
   let drag = null;          // the project being moved
   let renderPending = false;
@@ -926,6 +931,7 @@
   function projectName(v) {
     const p = catalog.projects.find((p) => p.id === v.projectID);
     if (p) return p.name;
+    if (inHome(v)) return "~";
     return v.cwd.split("/").filter(Boolean).pop() || "/";
   }
 
@@ -1003,6 +1009,11 @@
   function newSession(projectID, presetID) {
     closeMenu();
     command({ type: "new", projectID, presetID, ...gridSize() });
+  }
+
+  function newHomeShell() {
+    closeMenu();
+    command({ type: "new", home: true, ...gridSize() });
   }
 
   /// Ends the process but keeps the session, like "Stop" in the app: it can be started or resumed later.
@@ -1279,7 +1290,7 @@
     drag.index = others.filter((h) => mid(h) < y).length;
     // After the last one: where its section ends.
     let last = mates[mates.length - 1];
-    while (last.nextElementSibling && !last.nextElementSibling.matches(".space-head, .drop-line")) last = last.nextElementSibling;
+    while (last.nextElementSibling && !last.nextElementSibling.matches(".space-head, .drop-line, .group[data-space=home]")) last = last.nextElementSibling;
     const top = drag.index < others.length ? others[drag.index].offsetTop : last.offsetTop + last.offsetHeight;
     drag.line.style.top = `${top}px`;
   }
@@ -1326,7 +1337,7 @@
     const rows = [...ids].map(view);
     const byProject = new Map();
     for (const v of rows) {
-      const key = v.projectID || `cwd:${v.cwd}`;
+      const key = groupKeyOf(v);
       if (!byProject.has(key)) byProject.set(key, []);
       byProject.get(key).push(v);
     }
@@ -1340,20 +1351,22 @@
     const groupOf = new Map(groups.map((g) => [groupKey(g), g]));
     allGroupKeys = byProjectOrder([...groupOf.keys()]);
     groups = allGroupKeys.map((k) => groupOf.get(k));
+    // Last, and in every workspace: it belongs to none.
+    if (byProject.has("home")) groups.push({ id: null, home: true, name: t("noProject"), items: byProject.get("home") });
     // As the app does on load: a project of no known workspace belongs to the first one.
     const spaceIDs = new Set(catalog.workspaces.map((w) => w.id));
-    for (const g of groups) g.spaceID = !g.id ? "" : spaceIDs.has(g.workspaceID) ? g.workspaceID : catalog.workspaces[0]?.id || "";
+    for (const g of groups) g.spaceID = g.home ? "home" : !g.id ? "" : spaceIDs.has(g.workspaceID) ? g.workspaceID : catalog.workspaces[0]?.id || "";
     renderWorkspaces(groups);
     // All of them: one section per workspace, and the folders that are not a project at the end.
     const sections = !workspace && catalog.workspaces.length > 1;
     if (sections) {
-      groups = [...catalog.workspaces.map((w) => w.id), ""].flatMap((id) => groups.filter((g) => g.spaceID === id));
+      groups = [...catalog.workspaces.map((w) => w.id), "", "home"].flatMap((id) => groups.filter((g) => g.spaceID === id));
     } else if (workspace) {
-      groups = groups.filter((g) => g.spaceID === workspace);
+      groups = groups.filter((g) => g.spaceID === workspace || g.home);
     }
 
     $("add-project").hidden = !catalog.manage;
-    if (groups.length === 0) {
+    if (!groups.some((g) => !g.home)) {
       list.append(el("p", "none", loaded ? t(workspace && catalog.spaces ? "emptyWorkspace" : "noSessions")
         : t(unreachable ? "machineUnreachable" : "machineConnecting", { name: machineName(machine), origin: machine, here: home })));
     }
@@ -1361,12 +1374,12 @@
     for (const g of groups) {
       if (sections && g.spaceID !== section) {
         section = g.spaceID;
-        list.append(spaceHead(catalog.workspaces.find((w) => w.id === section), groups.filter((o) => o.spaceID === section)));
+        if (!g.home) list.append(spaceHead(catalog.workspaces.find((w) => w.id === section), groups.filter((o) => o.spaceID === section)));
       }
-      if (sections && collapsed.has(`ws:${g.spaceID}`)) continue;
+      if (sections && !g.home && collapsed.has(`ws:${g.spaceID}`)) continue;
       const key = groupKey(g);
       const folded = collapsed.has(key);
-      const head = el("div", "group");
+      const head = el("div", sections && g.home ? "group apart" : "group");
       head.dataset.key = key;
       head.dataset.space = g.spaceID;
       const toggle = el("button", "group-toggle");
@@ -1380,7 +1393,15 @@
         toggleFold(key);
       };
       head.append(toggle);
-      armReorder(head, toggle, key);
+      if (!g.home) armReorder(head, toggle, key);
+      else if (catalog.home) {
+        const add = el("button", "icon-btn");
+        add.innerHTML = plusIcon;
+        add.title = t("homeShell");
+        add.setAttribute("aria-label", add.title);
+        add.onclick = (ev) => { ev.stopPropagation(); newHomeShell(); };
+        head.append(add);
+      }
       if (g.id && catalog.presets.length) {
         const add = el("button", "icon-btn");
         add.innerHTML = plusIcon;
@@ -1796,12 +1817,20 @@
     command({ type: "listDirs", path: $("project-path").value });
   }
 
-  $("add-project").onclick = () => {
+  function openAddProject() {
     $("project-form").reset();
     $("project-error").hidden = true;
     $("project-path").value = "~/";
     $("project-dialog").showModal();
     suggestFolders();
+  }
+  $("add-project").onclick = (ev) => {
+    if (!catalog.home) return openAddProject();
+    ev.stopPropagation();
+    showMenu("add", null, [
+      { label: t("homeShell"), run: newHomeShell },
+      "-", { label: `${t("addProject")}…`, run: openAddProject },
+    ], $("add-project"));
   };
   $("project-path").oninput = suggestFolders;
   $("project-cancel").onclick = () => $("project-dialog").close();
@@ -2377,13 +2406,14 @@
     const ids = new Set([...catalog.sessions.map((s) => s.id), ...[...live.values()].filter((s) => s.running).map((s) => s.id)]);
     const by = new Map();
     for (const v of [...ids].map(view)) {
-      const key = v.projectID || `cwd:${v.cwd}`;
+      const key = groupKeyOf(v);
       if (!by.has(key)) by.set(key, []);
       by.get(key).push(v);
     }
     const groups = catalog.projects.map((p) => ({ id: p.id, name: p.name, workspaceID: p.workspaceID, items: by.get(p.id) || [] }));
     for (const [key, items] of by) {
-      if (key.startsWith("cwd:")) groups.push({ id: null, name: projectName(items[0]), items });
+      if (key === "home") groups.push({ id: null, home: true, name: t("noProject"), items });
+      else if (key.startsWith("cwd:")) groups.push({ id: null, name: projectName(items[0]), items });
     }
     // What needs you first, then what runs.
     const rank = (v) => (v.status === "needsInput" ? 0 : v.running ? 1 : 2);
@@ -2445,7 +2475,7 @@
     $("palette").close();
     const g = row.group;
     const key = groupKey(g);
-    if (workspace && g.workspaceID !== workspace) {
+    if (workspace && !g.home && g.workspaceID !== workspace) {
       workspace = g.id ? g.workspaceID : "";
       store.set("workspace", workspace || null);
     }

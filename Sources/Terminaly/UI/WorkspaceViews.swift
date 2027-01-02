@@ -87,12 +87,17 @@ struct SidebarFooter: View {
 
     private var buttons: some View {
         HStack(spacing: 6) {
-            Button { store.addProjectWithPanel() } label: {
+            PopoverMenuButton(width: 280) {
                 Image(systemName: "folder.badge.plus")
+            } content: {
+                HomeShellRow()
+                MenuDivider()
+                MenuRow(title: "Add Project…", icon: "folder.badge.plus", shortcut: "⌘O") { store.addProjectWithPanel() }
+                MenuRow(title: "New Project…", icon: "folder.fill.badge.plus", shortcut: "⇧⌘O") { store.newProjectWithPanel() }
             }
             .buttonStyle(IconButtonStyle())
-            .help("Add Project (⌘O)")
-            .accessibilityLabel("Add Project")
+            .help("New terminal or project")
+            .accessibilityLabel("New terminal or project")
 
             // Centered when the dots fit, scrollable when there are too many.
             ViewThatFits(in: .horizontal) {
@@ -119,6 +124,16 @@ struct SidebarFooter: View {
                 .help("Settings (⌘,)")
                 .accessibilityLabel("Settings")
         }
+    }
+}
+
+/// A shell in no project, for the menus that start things.
+struct HomeShellRow: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        MenuRow(title: "Terminal in Home Folder", icon: "terminal",
+                subtitle: String(localized: "~ · in no project"), shortcut: "⇧⌘T") { store.newHomeShell() }
     }
 }
 

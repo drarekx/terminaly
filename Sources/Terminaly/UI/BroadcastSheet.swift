@@ -23,7 +23,7 @@ struct BroadcastSheet: View {
 
     /// Live sessions of the workspace in sidebar order, collapsed workers included.
     private var groups: [(project: Project, rows: [Row])] {
-        store.visibleProjects.compactMap { project in
+        (store.visibleProjects + [.home]).compactMap { project in
             let rows = store.sidebarGroups(in: project).flatMap { group -> [Row] in
                 let lead = isLive(group.session)
                 let workers = group.workers.filter(isLive).map { Row(session: $0, indented: lead) }

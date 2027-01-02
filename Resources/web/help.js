@@ -28,7 +28,7 @@
         { only: "mac", ul: [
           "To make the list wider or narrower, drag the line between it and the terminal. Double-click the line to restore it.",
           "The button at the foot of the list folds it to the workspace icons; click one to open the list there.",
-          "**+** in the header adds a project: a folder on the Mac, in the workspace shown here. Renaming and removing projects is in the Mac app.",
+          "**+** in the header adds a project (a folder on the Mac, in the workspace shown here) or opens a terminal in your home folder, in no project: those are listed last, under **No project**, in every workspace. Renaming and removing projects is in the Mac app.",
         ] },
         { h: "Workspaces" },
         { p: "Groups of projects, each with its icon and color." },
@@ -287,7 +287,7 @@
         { only: "mac", ul: [
           "Para ensanchar o estrechar la lista, arrastra la línea que la separa del terminal. Doble clic en la línea la restaura.",
           "El botón del pie de la lista la pliega y deja los iconos de los espacios; haz clic en uno para abrir la lista ahí.",
-          "El **+** de la cabecera añade un proyecto: una carpeta del Mac, en el espacio que se ve aquí. Renombrar y quitar proyectos se hace en la app del Mac.",
+          "El **+** de la cabecera añade un proyecto (una carpeta del Mac, en el espacio que se ve aquí) o abre un terminal en tu carpeta de usuario, sin proyecto: esos salen al final, en **Sin proyecto**, en todos los espacios. Renombrar y quitar proyectos se hace en la app del Mac.",
         ] },
         { h: "Espacios de trabajo" },
         { p: "Grupos de proyectos, cada uno con su icono y su color." },

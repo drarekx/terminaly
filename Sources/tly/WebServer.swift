@@ -231,6 +231,8 @@ final class WebServer {
             "manage": true,
             // And create workspaces and move projects between them.
             "spaces": true,
+            // Shells in no project start here.
+            "home": NSHomeDirectory(),
             "workspaces": (state.workspaces ?? []).map { ["id": $0.id.uuidString, "name": $0.name ?? "", "color": $0.color ?? "blue", "symbol": $0.symbol ?? ""] },
             "projects": (state.projects ?? []).map {
                 // The folder: a scheduled task names its project by it.
@@ -396,6 +398,9 @@ final class WebBridge {
                 let name = Sandbox.defaultName(folder: path, session: id)
                 let command = Sandbox.createCommand(name: name, agent: agent, bridgeTly: Sandbox.bridgeLoader(tlyPath: selfPath))
                 return create(id: id, command: command, cwd: path, cols: cols, rows: rows, sandbox: name, title: Self.title(agent: agent))
+            }
+            if obj["home"] as? Bool == true {
+                return create(id: UUID(), command: "", cwd: NSHomeDirectory(), cols: cols, rows: rows)
             }
             guard let project = state.project((obj["projectID"] as? String).flatMap(UUID.init(uuidString:))),
                   let preset = state.presetList.first(where: { $0.id == obj["presetID"] as? String }) else {

@@ -27,6 +27,11 @@ struct Project: Identifiable, Codable, Hashable {
     var workspaceID: UUID?
     /// Presets launched together by "Start All" (optional so older state files decode).
     var startupPresetIDs: [UUID]?
+
+    /// What sessions without a project belong to: the home folder, in no workspace and listed in all of
+    /// them. Never in `AppStore.projects` nor saved; its sessions are, with this id as their project.
+    static let home = Project(id: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)),
+                              name: "~", path: NSHomeDirectory(), color: .gray)
 }
 
 enum FolderColor: String, Codable, CaseIterable {

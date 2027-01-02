@@ -66,20 +66,26 @@ private struct WorkspacePage: View {
     let workspace: Workspace
     let topInset: CGFloat
     @State private var showArchived = false
+    @AppStorage("homeSessionsCollapsed") private var homeCollapsed = false
 
     private var projects: [Project] { store.projects(in: workspace) }
     private var filter: SessionFilter { SidebarFilterState.shared.filter }
     /// Each project's rows; while filtering, projects without a match are left out.
     private var listed: [ListedProject] {
         let filter = filter
-        guard filter.isActive else { return projects.map { ListedProject(project: $0, rows: store.sidebarSessions(in: $0)) } }
-        return projects.compactMap { p in
+        guard filter.isActive else {
+            // The sessions in no project go last, in every workspace, and only when there are any.
+            return projects.map { ListedProject(project: $0, rows: store.sidebarSessions(in: $0)) }
+                + (hasHomeSessions ? [ListedProject(project: .home, rows: store.sidebarSessions(in: .home))] : [])
+        }
+        return (projects + [.home]).compactMap { p in
             let rows = filter.rows(store.sidebarGroups(in: p), projectName: p.name)
             return rows.isEmpty ? nil : ListedProject(project: p, rows: rows)
         }
     }
+    private var hasHomeSessions: Bool { !store.sessions(in: .home).isEmpty }
     private var archived: [Session] {
-        let ids = Set(projects.map(\.id))
+        let ids = Set((projects + [.home]).map(\.id))
         return store.sessions.filter { $0.archived && ids.contains($0.projectID) }
     }
 
@@ -90,7 +96,7 @@ private struct WorkspacePage: View {
                 .padding(.horizontal, 14)
                 .padding(.bottom, 4)
 
-            if !projects.isEmpty {
+            if !projects.isEmpty || hasHomeSessions {
                 SidebarFilterBar(workspace: workspace)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 4)
@@ -105,7 +111,7 @@ private struct WorkspacePage: View {
                     let rows = entry.rows
                     Section {
                         // While filtering, matches show even in collapsed projects.
-                        if filtering || !project.collapsed {
+                        if filtering || !(project.id == Project.home.id ? homeCollapsed : project.collapsed) {
                             ForEach(rows, id: \.session.id) { item in
                                 selectableRow(item.session, isWorker: item.isWorker)
                                     .contextMenu { sessionMenu(item.session) }
@@ -118,11 +124,15 @@ private struct WorkspacePage: View {
                             }
                         }
                     } header: {
-                        ProjectHeader(project: project, matches: filtering ? rows.count : nil)
+                        if project.id == Project.home.id {
+                            HomeHeader(collapsed: $homeCollapsed, count: rows.count, filtering: filtering)
+                        } else {
+                            ProjectHeader(project: project, matches: filtering ? rows.count : nil)
+                        }
                     }
                 }
 
-                if filtering && listed.isEmpty && !projects.isEmpty {
+                if filtering && listed.isEmpty && (!projects.isEmpty || hasHomeSessions) {
                     SidebarNoMatches()
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
@@ -150,7 +160,7 @@ private struct WorkspacePage: View {
             .scrollContentBackground(.hidden)
             .tint(workspace.color.color)
             .overlay {
-                if projects.isEmpty {
+                if projects.isEmpty && !hasHomeSessions {
                     ContentUnavailableView {
                         Label("No Projects", systemImage: "folder.badge.plus")
                     } description: {
@@ -228,6 +238,41 @@ private struct WorkspacePage: View {
     }
 }
 
+/// Over the sessions in no project: nothing to configure, only folded and added to.
+private struct HomeHeader: View {
+    @Environment(AppStore.self) private var store
+    @Binding var collapsed: Bool
+    let count: Int
+    let filtering: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: collapsed && !filtering ? "chevron.right" : "chevron.down")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Theme.tertiaryText)
+                .frame(width: 12)
+            Text("No project")
+                .textCase(.uppercase)
+                .font(.system(size: 12, weight: .semibold))
+                .tracking(0.5)
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(1)
+            Spacer()
+            Text("\(count)")
+                .font(Theme.Font.caption)
+                .foregroundStyle(Theme.tertiaryText)
+            Button { store.newHomeShell() } label: { Image(systemName: "plus") }
+                .buttonStyle(IconButtonStyle(size: 24))
+                .help("Terminal in Home Folder")
+                .accessibilityLabel("Terminal in Home Folder")
+        }
+        .frame(minHeight: 28)
+        .padding(.trailing, 10)
+        .contentShape(Rectangle())
+        .onTapGesture { collapsed.toggle() }
+        .help(Project.home.path)
+    }
+}
 
 private struct ProjectHeader: View {
     @Environment(AppStore.self) private var store

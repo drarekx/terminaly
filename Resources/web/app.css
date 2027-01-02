@@ -176,6 +176,8 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 }
 /* Held to be moved: no text selection or link callout under the finger. */
 .group, .group-toggle { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* The sessions in no project, after the sections of the workspaces. */
+.group.apart { margin-top: 10px; border-top: 1px solid var(--hairline); }
 .group.dragging { opacity: 0.45; }
 .drop-line {
   position: absolute; left: 8px; right: 8px; height: 2px; margin-top: 3px;

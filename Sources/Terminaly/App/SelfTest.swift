@@ -381,6 +381,9 @@ enum SelfTest {
         // folder deletes a saved session and adds a project, and the app picks it up by itself.
         if !(await webChangesChecks(store, project: project)) { return finish(false, "web changes") }
 
+        // 9g. Shells in no project: started here or adopted from the home folder, listed in every workspace.
+        if !(await homeShellChecks(store)) { return finish(false, "home shell") }
+
         // 9f. Ideas: the host has the model polish one (a brief, or its questions), launches it as a session
         // with the idea's id in a worktree on its own branch, which the app adopts in the idea's project.
         if !(await ideaRunChecks(store)) { return finish(false, "ideas") }
@@ -876,6 +879,28 @@ enum SelfTest {
         print("9f ideas: polished=\(polished) edited=\(edited) asked=\(listed) answered=\(answeredIt) refined=\(refined) launched=\(launched) adopted=\(adopted) briefed=\(briefed) running=\(stage) refused=\(refused) reported=\(reported) resumed=\(resumed) followed=\(followed) merged=\(merged) waiting=\(waiting) kept=\(kept) discarded=\(discarded) done=\(done) removed=\(removed)")
         return polished && edited && listed && answeredIt && refined && launched && adopted && briefed && stage && refused
             && reported && resumed && followed && merged && waiting && kept && discarded && done && removed
+    }
+
+    private static func homeShellChecks(_ store: AppStore) async -> Bool {
+        let projects = store.projects, workspace = store.selectedWorkspaceID, selected = store.selectedSessionID
+        store.newHomeShell()
+        guard let mine = store.session(store.selectedSessionID) else { return false }
+        let started = mine.projectID == Project.home.id && store.workingDirectory(for: mine) == NSHomeDirectory()
+            && store.selectedWorkspaceID == workspace && store.layout.sessionIDs.contains { $0 == mine.id }
+        let running = await waitUntil(5) { store.terminals.isRunning(mine.id) && store.session(mine.id)?.status != .starting }
+        // What the page asks for: a shell in the home folder nobody else knows.
+        let out = await tly(["new", "--no-parent", "--cwd", NSHomeDirectory()])
+        let other = UUID(uuidString: out.out.trimmingCharacters(in: .whitespacesAndNewlines))
+        let adopted = await waitUntil(5) { store.session(other)?.projectID == Project.home.id }
+        let listed = store.sidebarSessions(in: .home).map(\.session.id) == [mine.id, other].compactMap { $0 }
+        // Saved with a project old versions do not know, and read back.
+        let data = try? JSONEncoder().encode(store.session(mine.id))
+        let kept = data.flatMap { try? JSONDecoder().decode(Session.self, from: $0) }?.projectID == Project.home.id
+        for id in [mine.id, other].compactMap({ $0 }) { store.deleteSession(id) }
+        let clean = store.projects == projects && store.sessions(in: .home).isEmpty
+        if let selected { store.show(selected) }
+        print("9g home shell: started=\(started) running=\(running) adopted=\(adopted) listed=\(listed) kept=\(kept) clean=\(clean)")
+        return started && running && adopted && listed && kept && clean
     }
 
     private static func webChangesChecks(_ store: AppStore, project: Project) async -> Bool {
